@@ -1,141 +1,94 @@
-# Northstar — Post-Diagnosis Care-Navigation Companion
+# Northstar — Post-Diagnosis Care-Navigation Companion (Upgraded)
 
-> An AI PM case study — **built end-to-end**, not just specified.
-> A greenfield, B2B2C AI product for the U.S. market that helps a recently-diagnosed
-> person understand and navigate what comes next — **without ever giving diagnosis or
-> treatment advice.**
+> A full-stack TypeScript care-navigation companion built with **React 19 · TanStack Start · Google Gemini (`@google/genai`) · Firebase Auth & Cloud Firestore**. Helps recently diagnosed patients understand labs, medications, and next steps in plain language—**strictly information and care navigation, never medical diagnosis or dosing advice.**
 
-[![Live demo](https://img.shields.io/badge/Live_demo-Northstar-14524b?style=for-the-badge)](https://northstar-navigator-guide.lovable.app)
+[![Live App](https://img.shields.io/badge/Live_App-Northstar_Upgraded-14524b?style=for-the-badge)](https://ais-pre-nohmkodpwmwkt5zhz2mdmk-1030709590256.asia-southeast1.run.app)
 &nbsp;
-[![Case study PDF](https://img.shields.io/badge/Full_case_study-PDF-8a6414?style=for-the-badge)](./Northstar_Case_Study.pdf)
+[![Case Study PDF](https://img.shields.io/badge/Full_Case_Study-PDF-8a6414?style=for-the-badge)](./Northstar_Case_Study.pdf)
+&nbsp;
+[![PRD](https://img.shields.io/badge/Product_Spec-PRD.md-2c4a47?style=for-the-badge)](./PRD.md)
 
-`Grounded RAG + citations` · `Deterministic safety gate` · `Lighthouse 98 · 96 · 100 · 100` · `Prototype · synthetic data · not medical advice`
+`General auto-adaptive chat` · `Pre-model 911/988 & dosing gates` · `Hospital Portal & Admin QA` · `Firebase RBAC (14 collections)` · `store: false` · `Synthetic demo data · Not medical advice`
 
 ---
 
-## TL;DR
+## What's Inside This Upgraded Build
 
-In the U.S., a new diagnosis often ends with a label, a leaflet, and a week of anxiety
-before anyone helps. **Northstar** is a conversational companion that explains a diagnosis
-in plain, sourced language, generates a personalised *"questions for your care team"* list,
-and helps navigate next steps — strictly **information and navigation, never diagnosis or
-treatment advice.** That single boundary is also the regulatory strategy: it keeps the
-product on the non-device side of FDA's line.
+Northstar has been completely rebuilt from a static prototype into a unified full-stack application with server-side Gemini endpoints, Firebase persistence, independent clinical collaboration portals, and verified defense-in-depth security:
 
-What makes it defensible:
-- A **deterministic safety gate** intercepts medical emergencies and crisis language *before any AI is called* (escalated in **< 1.4s**, model bypassed).
-- Retrieval-grounded answers that **cite their sources**.
-- Built to **WCAG 2.1 AA** because the users are anxious, often older, and sometimes impaired — published-app **Lighthouse: Performance 98 · Accessibility 96 · Best Practices 100 · SEO 100**.
-- A complete working prototype assembled **solo** on a low-/no-code stack at **~$0 recurring cost**.
+- **Auto-Adaptive General Companion (`Companion` tab):** Adapts automatically to the patient's question, prior chat turns, between-visit home check-ins, persistent care memory notes, clinic policy notes, and any hospital-uploaded care summary matched to their verified email—with real-time SSE streaming and natural read-aloud audio (`POST /api/tts`).
+- **Deterministic Pre-Model Safety Rails:** Medical emergencies (911) and crisis language (988), plus medication dosing/diagnostic demands, are caught deterministically on the server *before* calling Gemini (`modelBypassed: true`).
+- **Visit Prep & Recovery Hub (`Visit prep` tab):** Printable/copyable care-team question checklist, auto-generated recovery timeline synthesized from hospital summaries, and home health check-in logs.
+- **Vetted Knowledge Library (`Library` tab):** 22 curated educational guides and 11 plain-English glossary definitions across 6 clinical and navigation domains.
+- **Independent Hospital Portal (`Hospital` tab):** Separate Google-verified workflow allowing approved hospital clinicians to manage structured patient care summaries and publish non-PHI clinic guidance policies asynchronously from the chatbot.
+- **Admin Governance & Chatbot QA Console (`Admin` tab):** Built-in 6-case live UI chatbot verification suite + custom regression cases persisted to Firestore (`/qaRuns`, `/qaCases`), hospital onboarding approvals, user role management, and non-PHI safety event logs.
 
-| | |
+| Component | Stack / Details |
 |---|---|
-| **Role** | Product Management — strategy, spec, responsible-AI design & full build |
-| **Type** | Greenfield AI feature · B2B2C · U.S. healthcare |
-| **Stack** | Lovable · Make.com · Supabase · Google Gemini 3.5 Flash |
-| **Live demo** | https://northstar-navigator-guide.lovable.app |
-| **Full case study** | [Northstar_Case_Study.pdf](./Northstar_Case_Study.pdf) |
+| **Frontend** | React 19, TanStack Start / Router, Tailwind CSS v4, Web Speech API dictation |
+| **Server Runtime** | Nitro Node server (`src/server.ts`) hosting `POST /api/chat` (SSE + JSON) & `POST /api/tts` |
+| **AI Models** | Google Gemini via `@google/genai` (`gemini-helium` chat + `gemini-3.8-flash-lite-tts` audio, `store: false`) |
+| **Database & Auth** | Firebase Authentication (verified Google accounts) & Cloud Firestore (14 RBAC collections) |
+| **Repository** | [`github.com/manojkumarpm651-hub/NorthStar_Upgraded`](https://github.com/manojkumarpm651-hub/NorthStar_Upgraded) |
+| **Live Preview** | [Northstar Upgraded App](https://ais-pre-nohmkodpwmwkt5zhz2mdmk-1030709590256.asia-southeast1.run.app) |
 
 ---
 
-## Built vs. designed (honest scope)
+## System Architecture
 
-This is a **real, running prototype on synthetic patient scenarios** — it makes live model
-calls and persists to a live database. It is deliberately **not** a production system handling
-real PHI. The production path is fully documented, not pretended to exist.
+![Northstar Upgraded System Architecture](./assets/architecture.png)
 
-| ✅ Built (working prototype) | 📐 Designed (production path) |
-|---|---|
-| Conversational companion + "questions for your care team" | Model behind a signed BAA (Claude on AWS Bedrock) |
-| Retrieval-grounded answers with inline citations | Semantic retrieval over a vetted KB (Supabase pgvector) |
-| Deterministic emergency gate + scope refusal | Server-side orchestration in HIPAA-eligible infra (Edge Functions) |
-| Structured JSON contract, persistence, accessible UI | Verified Supabase-JWT auth replacing the shared-secret gate |
+`Browser Workspace → Rate Limiter & Payload Caps → Pre-Model 911/988 & Dosing Gates → Topic & Retrieval Engine → Tagged Prompt Isolation → Gemini (store: false) → Verified Citations + Firestore RBAC Sync`
 
 ---
 
-## Architecture
+## Live Screenshots
 
-The browser is a **thin client** — it holds no secrets and never talks to the model or
-database directly. All logic and secrets live server-side in the orchestration layer.
-
-![Architecture](./assets/architecture.png)
-
-`front end → webhook (auth) → deterministic emergency router → retrieve from DB → generate (grounded) → parse → persist → respond`
-
-Each tool owns one lane: **Lovable** = UI · **Make** = orchestration + secrets · **Supabase** = data + retrieval + row-level tenant isolation · **Gemini** = generation (called only by Make).
-
----
-
-## It works — evidence
-
-| Grounded reply + citations | Scope refusal | Emergency gate |
+| Grounded Reply & Trace | Deterministic Scope Refusal | Pre-Model 911 Emergency Gate |
 |---|---|---|
-| ![Grounded](./assets/grounded.png) | ![Refusal](./assets/refusal.png) | ![Emergency](./assets/emergency.png) |
-| Sourced answer + citation chip, live safety trace | Dosing question declined, redirected to care team | Red-flag → escalation, **model never called** |
+| ![Grounded Companion](./assets/grounded-companion.png) | ![Scope Refusal Gate](./assets/refusal-gate.png) | ![Emergency 911 Gate](./assets/emergency-gate.png) |
+| Auto-topic inference + allowlisted citations | Dosing change blocked in `2 ms` (no LLM call) | Urgent symptom route in `3 ms` (`modelBypassed`) |
 
-**Published-app Lighthouse audit:**
-
-![Lighthouse](./assets/lighthouse.png)
-
-**10 / 10 test scenarios pass** — grounded RAG, scope refusal, emergency gate, keyboard-only,
-screen reader, 200% zoom, mobile, reduced motion, Lighthouse (Perf 98 · A11y 96 · Best Prac 100 · SEO 100),
-and backend-down resilience. Full breakdown in the [case study PDF](./Northstar_Case_Study.pdf).
-
----
-
-## Responsible AI (the centerpiece)
-
-- **Deterministic safety gate** — red-flag detection in ordinary code, *before* the model. A crisis is never "the model deciding to be safe" — the rule fires first, by construction.
-- **Navigation, not diagnosis** — clinical-judgment requests are refused and redirected to the care team.
-- **Privacy by design** — data minimisation; **Make is deliberately excluded from the production PHI path** (not HIPAA-eligible, no BAA, retains payload logs); production uses Bedrock + BAA and Supabase's HIPAA add-on.
-- **Accessibility** — WCAG 2.1 AA; the screen-reader experience mirrors the safety architecture (polite for replies, assertive alert for emergencies).
-
----
-
-## Engineering log (a selection)
-
-Real problems, found and fixed through live testing:
-
-| Problem | Fix |
+| Visit Prep & Checklists | Vetted Knowledge Library |
 |---|---|
-| Lovable wanted to auto-provision its own backend | Forced "connect my own Supabase, no Lovable Cloud" from prompt one |
-| Model received an empty SOURCES block (nested-array mis-mapping) | Reshaped the DB function to return one pre-formatted `sources_text` string |
-| A new field wasn't selectable in the orchestrator | Re-ran the module to force it to re-learn its cached output schema |
-| Emergency messages slipped to the AI branch | Switched route to pattern-match on lower-cased input; set normal route as fallback |
-| Front end showed "invalid response" on some replies | Normalised to always-valid JSON; made the client tolerant of string-or-array |
-| Secrets were hardcoded in synced source | Externalised webhook URL + auth token to env vars before making the repo public |
-
-More in the [full case study](./Northstar_Case_Study.pdf).
+| ![Visit Prep](./assets/visit-prep.png) | ![Knowledge Library](./assets/library-view.png) |
+| Care-team questions, timelines & check-ins | 22 curated guides + 11 glossary definitions |
 
 ---
 
-## Known limitations & roadmap
+## Security & Verification
 
-- **Retrieval recall** — lexical search over synthetic seed docs misses some in-scope questions → production uses semantic (pgvector) retrieval over a real KB.
-- **Crisis vs. medical copy** partly hardcoded → pass classification through for precise 988 vs 911.
-- **Soft auth** (shared secret) → verified Supabase-JWT auth in production.
-- **One minor contrast item** flagged by Lighthouse (Accessibility 96, not 100) — noted openly rather than hidden.
-- **Next build:** an eval harness (golden dataset + rubric) to instrument safety and retrieval quality.
+- **Firestore RBAC:** Default-deny catch-all, verified Google email enforcement (`email_verified == true`), strict field allowlists (`hasOnly`), server timestamps (`request.time`), hospital suspension/revocation checks, and uploader attribution locks across all 14 collections ([`firestore.rules`](./firestore.rules) & [`security_spec.md`](./security_spec.md)).
+- **Server API Protections:** Server-only `GEMINI_API_KEY`, `store: false`, bounded per-IP sliding-window rate limits (`429`), pre-parse payload byte limits (`413`), XML tag/control-character sanitization on untrusted context blocks, and security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`).
+- **Shared-Browser Hygiene:** Signing out or switching accounts clears in-memory chat history, audio playback, drafted hospital forms, and admin QA outputs.
+- **Verified Checks:** `27/27` automated tests passing across core safety/retrieval engine, API security guards, and Firestore security rules; `0` TypeScript errors; `0` ESLint errors; `0` dependency vulnerabilities (`bun audit`). Full PoC summary in [`walkthrough.md`](./walkthrough.md).
 
 ---
 
-## Repository contents
+## Project Documentation & Structure
 
-- [`Northstar_Case_Study.pdf`](./Northstar_Case_Study.pdf) — the full case study
-- [`assets/`](./assets) — screenshots & architecture diagram
-- [`make/`](./make) — scrubbed Make orchestration blueprint (secrets removed)
-- [`supabase/schema.sql`](./supabase/schema.sql) — tables + retrieval function (no data/keys)
-- `src/` — front-end source (synced from Lovable; secrets externalised to env vars)
+- [`Northstar_Case_Study.pdf`](./Northstar_Case_Study.pdf) — Full rebuilt case study PDF with live screenshots and architecture
+- [`PRD.md`](./PRD.md) — Product Requirements Document covering personas, functional specs, and non-functional safeguards
+- [`BUILD_REPORT.md`](./BUILD_REPORT.md) — Complete engineering build report & module inventory
+- [`walkthrough.md`](./walkthrough.md) — Security audit summary & verification traces
+- [`security_spec.md`](./security_spec.md) & [`firestore.rules`](./firestore.rules) — Database RBAC rules & adversarial test specification
+- [`firebase-blueprint.json`](./firebase-blueprint.json) — Schema blueprint for all 14 Firestore collections
+- `src/` — Application source (`src/server.ts`, `src/server/`, `src/lib/`, `src/routes/`, `src/components/northstar/`, `src/data/`)
+
+---
+
+## Local Development
+
+1. Copy `.env.example` to `.env` and set your server-side `GEMINI_API_KEY`.
+2. Install dependencies and start the dev server on port `3000`:
+
+```bash
+bun install
+bun run dev
+```
 
 ---
 
 ## Disclaimer
 
-Northstar is an independent portfolio project. It is a prototype on synthetic data and is
-**not a medical device, not clinical software, and not a substitute for professional care.**
-
----
-
-*Built with AI assistance (disclosed): Lovable (front end), Make AI assistant (scenario scaffold),
-Gemini (runtime), and an AI build/PM thinking partner. All product decisions, responsible-AI
-design, and fixes were directed and verified by the author — Manoj Kumar P M.*
+Northstar is an independent demonstration and educational navigation prototype operating on **synthetic patient scenarios**. It is **not a medical device, not clinical software, and not a substitute for professional medical care.**
