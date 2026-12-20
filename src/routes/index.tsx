@@ -150,7 +150,9 @@ function NorthstarWorkspace() {
     authReady,
     authError,
     signingIn,
+    adminTier,
     isAdmin,
+    isPrimaryAdmin,
     staffLink,
     refreshRoles,
     signIn,
@@ -863,7 +865,7 @@ function NorthstarWorkspace() {
         user={isSignedIn ? user : null}
         authReady={authReady}
         signingIn={signingIn}
-        isAdmin={isAdmin}
+        adminTier={adminTier}
         isHospitalStaff={isHospitalStaff}
         onSignIn={() => void signIn()}
         onSignOut={() => void signOut()}
@@ -1224,7 +1226,7 @@ function NorthstarWorkspace() {
             user={isSignedIn ? user : null}
             authReady={authReady}
             signingIn={signingIn}
-            isAdmin={isAdmin}
+            isPrimaryAdmin={isPrimaryAdmin}
             staffLink={staffLink}
             onSignIn={() => void signIn()}
             onRolesChanged={refreshRoles}
@@ -1236,7 +1238,9 @@ function NorthstarWorkspace() {
             user={isSignedIn ? user : null}
             authReady={authReady}
             signingIn={signingIn}
+            adminTier={adminTier}
             isAdmin={isAdmin}
+            isPrimaryAdmin={isPrimaryAdmin}
             onSignIn={() => void signIn()}
             onRolesChanged={refreshRoles}
           />

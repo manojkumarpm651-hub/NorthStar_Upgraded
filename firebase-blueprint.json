@@ -56,7 +56,7 @@
     },
     "AdminGrant": {
       "title": "AdminGrant",
-      "description": "Explicit administrator privilege grant keyed by UID.",
+      "description": "Explicit secondary administrator privilege grant keyed by UID (issued only by Primary Admin).",
       "type": "object",
       "properties": {
         "uid": {
@@ -70,6 +70,11 @@
           "minLength": 3,
           "maxLength": 254
         },
+        "tier": {
+          "type": "string",
+          "enum": ["secondary"],
+          "maxLength": 16
+        },
         "grantedByUid": {
           "type": "string",
           "minLength": 1,
@@ -81,7 +86,7 @@
           "format": "date-time"
         }
       },
-      "required": ["uid", "email", "grantedByUid", "createdAt"]
+      "required": ["uid", "email", "tier", "grantedByUid", "createdAt"]
     },
     "HospitalFacility": {
       "title": "HospitalFacility",
@@ -908,11 +913,11 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Owner-only user profile, preferences, and admin-managed role."
+      "description": "Owner-only user profile, preferences, and Primary-Admin-managed role."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminGrant" },
-      "description": "Explicit administrator privilege grants."
+      "description": "Explicit Secondary Administrator privilege grants (managed exclusively by Primary Admin)."
     },
     "/hospitals/{hospitalId}": {
       "schema": { "$ref": "#/entities/HospitalFacility" },
@@ -928,7 +933,7 @@
     },
     "/hospitalRecords/{recordId}": {
       "schema": { "$ref": "#/entities/HospitalPatientRecord" },
-      "description": "Hospital-uploaded patient care summaries linked to patients by verified email."
+      "description": "Hospital-uploaded patient care summaries linked by verified email (accessible only to patient, active facility staff, and Primary Admin; blocked for Secondary Admins)."
     },
     "/qaRuns/{runId}": {
       "schema": { "$ref": "#/entities/ChatbotQaRun" },

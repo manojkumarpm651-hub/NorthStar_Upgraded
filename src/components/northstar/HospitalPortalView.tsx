@@ -24,7 +24,7 @@ type HospitalPortalViewProps = {
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
-  isAdmin: boolean;
+  isPrimaryAdmin: boolean;
   staffLink: HospitalStaffLinkRecord | null;
   onSignIn: () => void;
   onRolesChanged: () => Promise<void>;
@@ -65,7 +65,7 @@ export function HospitalPortalView({
   user,
   authReady,
   signingIn,
-  isAdmin,
+  isPrimaryAdmin,
   staffLink,
   onSignIn,
   onRolesChanged,
@@ -119,7 +119,7 @@ export function HospitalPortalView({
       return;
     }
 
-    if (isAdmin) {
+    if (isPrimaryAdmin) {
       return subscribeAllHospitalsAdmin((list) => {
         setAdminHospitals(list);
         if (!selectedHospitalId && list.length > 0) {
@@ -132,17 +132,17 @@ export function HospitalPortalView({
     if (!staffLink) {
       return subscribeHospitalRequest(user.uid, setOnboardingReq);
     }
-  }, [authReady, isSignedIn, user?.uid, isAdmin, staffLink, selectedHospitalId]);
+  }, [authReady, isSignedIn, user?.uid, isPrimaryAdmin, staffLink, selectedHospitalId]);
 
   const activeHospital = useMemo(() => {
-    if (staffLink && !isAdmin) {
+    if (staffLink && !isPrimaryAdmin) {
       return {
         id: staffLink.hospitalId,
         name: staffLink.hospitalName,
         subtitle: staffLink.roleTitle,
       };
     }
-    if (isAdmin) {
+    if (isPrimaryAdmin) {
       const found =
         adminHospitals.find((h) => h.id === selectedHospitalId) ??
         adminHospitals.find((h) => h.status === "approved") ??
@@ -156,7 +156,7 @@ export function HospitalPortalView({
       }
     }
     return null;
-  }, [staffLink, isAdmin, adminHospitals, selectedHospitalId]);
+  }, [staffLink, isPrimaryAdmin, adminHospitals, selectedHospitalId]);
 
   // Subscribe to hospital patient records & clinic policies
   useEffect(() => {
@@ -419,8 +419,8 @@ export function HospitalPortalView({
     );
   }
 
-  // Signed in, awaiting hospital link (unless Admin)
-  if (!activeHospital && !isAdmin) {
+  // Signed in, awaiting hospital link (unless Primary Admin)
+  if (!activeHospital && !isPrimaryAdmin) {
     return (
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="rounded-2xl border border-border bg-card p-6">
@@ -615,7 +615,7 @@ export function HospitalPortalView({
             </div>
           )}
 
-          {isAdmin && adminHospitals.length > 0 && (
+          {isPrimaryAdmin && adminHospitals.length > 0 && (
             <select
               aria-label="Select hospital workspace"
               value={activeHospital?.id ?? ""}
@@ -633,7 +633,7 @@ export function HospitalPortalView({
               ))}
             </select>
           )}
-          {isAdmin && (
+          {isPrimaryAdmin && (
             <button
               type="button"
               onClick={() => void handleSeedSample()}

@@ -21,6 +21,7 @@ import { OperationType, db, handleFirestoreError } from "./firebase";
 export const BOOTSTRAPPED_ADMIN_EMAIL = "karlstark651@gmail.com";
 
 export type UserRole = "patient" | "hospital" | "admin";
+export type AdminTier = "primary" | "secondary" | "none";
 export type CareStatus = "Active Care" | "Pre-Op" | "Discharged" | "Follow-Up Due";
 export type HospitalStatus = "pending" | "approved" | "suspended";
 
@@ -38,6 +39,7 @@ export type UserProfileRecord = {
 export type AdminGrantRecord = {
   uid: string;
   email: string;
+  tier: "secondary";
   grantedByUid: string;
   createdAtMs: number;
 };
@@ -223,24 +225,29 @@ export async function upsertUserProfile(
 }
 
 export async function resolveUserRoles(user: User): Promise<{
+  adminTier: AdminTier;
   isAdmin: boolean;
+  isPrimaryAdmin: boolean;
   staffLink: HospitalStaffLinkRecord | null;
 }> {
   if (!user.emailVerified || !user.email) {
-    return { isAdmin: false, staffLink: null };
+    return { adminTier: "none", isAdmin: false, isPrimaryAdmin: false, staffLink: null };
   }
   const emailLower = user.email.toLowerCase();
-  let isAdmin = emailLower === BOOTSTRAPPED_ADMIN_EMAIL;
+  let adminTier: AdminTier = emailLower === BOOTSTRAPPED_ADMIN_EMAIL ? "primary" : "none";
 
-  if (!isAdmin) {
+  if (adminTier === "none") {
     const adminPath = `admins/${user.uid}`;
     try {
       const adminSnap = await getDoc(doc(db, "admins", user.uid));
-      if (adminSnap.exists()) isAdmin = true;
+      if (adminSnap.exists()) adminTier = "secondary";
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, adminPath);
     }
   }
+
+  const isPrimaryAdmin = adminTier === "primary";
+  const isAdmin = adminTier !== "none";
 
   let staffLink: HospitalStaffLinkRecord | null = null;
   const staffPath = `hospitalStaff/${user.uid}`;
@@ -266,8 +273,9 @@ export async function resolveUserRoles(user: User): Promise<{
     handleFirestoreError(error, OperationType.GET, staffPath);
   }
 
-  // If no active staffLink yet, check if an approved hospital invited this verified email
-  if (!staffLink) {
+  // If no active staffLink yet, check if an approved hospital invited this verified email.
+  // Secondary admins cannot self-activate hospitalStaff links to escalate into /hospitalRecords.
+  if (!staffLink && adminTier !== "secondary") {
     const hospPath = "hospitals";
     try {
       const q = query(
@@ -309,7 +317,7 @@ export async function resolveUserRoles(user: User): Promise<{
     }
   }
 
-  return { isAdmin, staffLink };
+  return { adminTier, isAdmin, isPrimaryAdmin, staffLink };
 }
 
 // ---------------------------------------------------------------------------
@@ -906,6 +914,7 @@ export function subscribeAdminsList(
         return {
           uid: String(data.uid ?? d.id),
           email: String(data.email ?? ""),
+          tier: "secondary",
           grantedByUid: String(data.grantedByUid ?? ""),
           createdAtMs: toMillis(data.createdAt),
         };
@@ -929,6 +938,7 @@ export async function grantAdminRole(
     batch.set(doc(db, "admins", targetUser.uid), {
       uid: targetUser.uid,
       email: targetUser.email.toLowerCase(),
+      tier: "secondary",
       grantedByUid: adminUid,
       createdAt: serverTimestamp(),
     });

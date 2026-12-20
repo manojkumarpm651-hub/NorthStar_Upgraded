@@ -2,24 +2,24 @@
 
 **Project:** Northstar — Post-Diagnosis Care-Navigation Companion (`NorthStar_Upgraded`)  
 **Execution Date:** December 20, 2026  
-**Overall Result:** **50 / 50 Automated & Live Verification Checks Passed (100%)**  
+**Overall Result:** **53 / 53 Automated & Live Verification Checks Passed (100%)**  
 **Build & Audit Status:** `0` TypeScript errors · `0` ESLint errors · `0` dependency vulnerabilities (`652` packages audited)
 
 ---
 
 ## 1. Executive Summary
 
-Every layer of **Northstar Upgraded**—deterministic clinical safety logic, server API security guards, Firestore multi-role RBAC rules, live Gemini grounded chat & SSE streaming, Gemini read-aloud WAV synthesis, browser E2E flows across all 5 workspace tabs, keyboard navigation, mobile responsiveness, reduced-motion accessibility, and production compilation—was tested end-to-end against the running application (`http://localhost:3000`).
+Every layer of **Northstar Upgraded**—deterministic clinical safety logic, server API security guards, Firestore two-tier multi-role RBAC rules, live Gemini grounded chat & SSE streaming, Gemini read-aloud WAV synthesis, browser E2E flows across all 5 workspace tabs, keyboard navigation, mobile responsiveness, reduced-motion accessibility, and production compilation—was tested end-to-end against the running application (`http://localhost:3000`).
 
 | Test Layer | Runner / Environment | Cases | Passed | Failed | Total Time |
 |---|---|---:|---:|---:|---:|
-| **Layer 1: Core Engine & Safety Logic** | `tsx --test src/lib/northstar-engine.test.ts` | 9 | 9 | 0 | 14.1 ms |
-| **Layer 2: Server API Security Helpers** | `tsx --test src/server/security.test.ts` | 4 | 4 | 0 | 10.3 ms |
-| **Layer 3: Firestore RBAC & Dirty Dozen** | `tsx --test firestore.rules.test.ts` + ESLint Rules | 14 | 14 | 0 | 9.6 ms |
+| **Layer 1: Core Engine & Safety Logic** | `tsx --test src/lib/northstar-engine.test.ts` | 9 | 9 | 0 | 62.4 ms |
+| **Layer 2: Server API Security Helpers** | `tsx --test src/server/security.test.ts` | 4 | 4 | 0 | 18.4 ms |
+| **Layer 3: Firestore Two-Tier RBAC & Dirty Dozen** | `tsx --test firestore.rules.test.ts` + ESLint Rules | 17 | 17 | 0 | 10.7 ms |
 | **Layer 4: Live HTTP API (`/api/chat`, `/api/tts`)** | Live Node integration calls (`http://localhost:3000`) | 13 | 13 | 0 | ~12.6 s |
 | **Layer 5: Headless Browser E2E, A11y & Responsive** | `playwright-cli` Chromium (`1440×900` & `390×844`) | 10 | 10 | 0 | ~2.7 s |
 | **Layer 6: Build, Lint & Vulnerability Audit** | `tsc`, `vite build`, `eslint .`, `bun audit` | — | Pass | 0 | — |
-| **Total** | | **50** | **50** | **0** | — |
+| **Total** | | **53** | **53** | **0** | — |
 
 ---
 
@@ -72,6 +72,9 @@ Validates all 14 Firestore collections against privilege escalation, cross-tenan
 | `RBAC-12` | Staff of `suspended` hospital attempts `get` or `list` on `/hospitalRecords` | `PERMISSION_DENIED` | — | **PASS** |
 | `RBAC-13` | `revoked` hospital staff attempts self-update setting `status: "active"` | `PERMISSION_DENIED` | — | **PASS** |
 | `RBAC-14` | Active staff spoofs `uploadedByUid` / `uploadedByEmail` during record update | `PERMISSION_DENIED` | — | **PASS** |
+| `RBAC-15` | Secondary Admin attempts `get`, `list`, `create`, or `delete` on `/hospitalRecords` | `PERMISSION_DENIED` | — | **PASS** |
+| `RBAC-16` | Secondary Admin attempts `/users` list or `/admins` grant/primary-tier spoof | `PERMISSION_DENIED` | — | **PASS** |
+| `RBAC-17` | Secondary Admin attempts hospital `suspended`, self-staffing, or governance `delete` | `PERMISSION_DENIED` | — | **PASS** |
 
 ---
 

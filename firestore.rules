@@ -32,13 +32,18 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isBootstrappedAdmin() {
+    function isPrimaryAdmin() {
       return isSignedIn() && request.auth.token.email.lower() == 'karlstark651@gmail.com';
     }
 
-    function isAdmin() {
-      return isBootstrappedAdmin()
-        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    function isSecondaryAdmin() {
+      return isSignedIn()
+        && !isPrimaryAdmin()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isAnyAdmin() {
+      return isPrimaryAdmin() || isSecondaryAdmin();
     }
 
     function hasActiveStaffLink() {
@@ -105,10 +110,11 @@ service cloud.firestore {
     }
 
     function isValidAdminGrant(data) {
-      return data.keys().hasAll(['uid', 'email', 'grantedByUid', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'email', 'grantedByUid', 'createdAt'])
+      return data.keys().hasAll(['uid', 'email', 'tier', 'grantedByUid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'tier', 'grantedByUid', 'createdAt'])
         && isValidId(data.uid)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.tier is string && data.tier.size() <= 16 && data.tier == 'secondary'
         && isValidId(data.grantedByUid)
         && data.createdAt is timestamp;
     }
@@ -582,76 +588,104 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Collection Rules
+    // Collection Rules (Two-Tier Triangulated Admin RBAC)
     // -------------------------------------------------------------------------
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isPrimaryAdmin());
+      allow list: if isPrimaryAdmin();
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == userId
-        && (incoming().role == 'patient' || isAdmin())
+        && (incoming().role == 'patient' || isPrimaryAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
-        && (isOwner(userId) || isAdmin())
+        && (isOwner(userId) || isAnyAdmin())
         && isValidUserProfile(incoming())
         && incoming().uid == existing().uid
         && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
+          isPrimaryAdmin()
           || (
-            incoming().role == existing().role
+            isOwner(userId)
+            && incoming().role == existing().role
             && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredScenario', 'simpleLanguage', 'updatedAt'])
           )
+          || (
+            isSecondaryAdmin()
+            && userId != request.auth.uid
+            && existing().role in ['patient', 'hospital']
+            && incoming().role == 'hospital'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+            && exists(/databases/$(database)/documents/hospitalRequests/$(userId))
+            && get(/databases/$(database)/documents/hospitalRequests/$(userId)).data.status == 'pending'
+            && existsAfter(/databases/$(database)/documents/hospitalStaff/$(userId))
+          )
         );
-      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) && (isOwner(userId) || isPrimaryAdmin());
     }
 
     match /admins/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isPrimaryAdmin());
+      allow list: if isPrimaryAdmin();
       allow create: if isValidId(userId)
-        && isAdmin()
+        && isPrimaryAdmin()
         && isValidAdminGrant(incoming())
         && incoming().uid == userId
         && incoming().grantedByUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isValidId(userId) && isAdmin();
+      allow delete: if isValidId(userId) && isPrimaryAdmin();
     }
 
     match /hospitals/{hospitalId} {
       allow get: if isValidId(hospitalId) && (
-        isAdmin()
+        isAnyAdmin()
         || (isSignedIn() && request.auth.token.email.lower() in existing().staffEmails)
         || (hasActiveStaffLink() && staffHospitalId() == hospitalId)
       );
-      allow list: if isAdmin()
+      allow list: if isAnyAdmin()
         || (isSignedIn() && request.auth.token.email.lower() in existing().staffEmails);
       allow create: if isValidId(hospitalId)
-        && isAdmin()
+        && isAnyAdmin()
         && isValidHospitalFacility(incoming())
         && incoming().id == hospitalId
         && incoming().createdByUid == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isPrimaryAdmin()
+          || (
+            incoming().status == 'approved'
+            && !(request.auth.token.email.lower() in incoming().staffEmails)
+          )
+        );
       allow update: if isValidId(hospitalId)
-        && isAdmin()
+        && isAnyAdmin()
         && isValidHospitalFacility(incoming())
         && incoming().id == existing().id
         && incoming().createdByUid == existing().createdByUid
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
-      allow delete: if isValidId(hospitalId) && isAdmin();
+        && incoming().updatedAt == request.time
+        && (
+          isPrimaryAdmin()
+          || (
+            isSecondaryAdmin()
+            && existing().status != 'suspended'
+            && incoming().status == 'approved'
+            && !(request.auth.token.email.lower() in incoming().staffEmails)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'staffEmails', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(hospitalId) && isPrimaryAdmin();
     }
 
     match /hospitalStaff/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isPrimaryAdmin());
+      allow list: if isPrimaryAdmin();
       allow create: if isValidId(userId)
         && isSignedIn()
         && isValidHospitalStaffLink(incoming())
@@ -659,9 +693,19 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
+          isPrimaryAdmin()
+          || (
+            isSecondaryAdmin()
+            && userId != request.auth.uid
+            && incoming().approvedByUid == request.auth.uid
+            && incoming().status == 'active'
+            && exists(/databases/$(database)/documents/hospitalRequests/$(userId))
+            && get(/databases/$(database)/documents/hospitalRequests/$(userId)).data.status == 'pending'
+            && existsAfter(/databases/$(database)/documents/hospitals/$(incoming().hospitalId))
+          )
           || (
             isOwner(userId)
+            && !isSecondaryAdmin()
             && incoming().status == 'active'
             && incoming().email == request.auth.token.email.lower()
             && isApprovedHospital(incoming().hospitalId)
@@ -675,7 +719,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
+          isPrimaryAdmin()
           || (
             isOwner(userId)
             && existing().status == 'active'
@@ -686,12 +730,12 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['hospitalId', 'hospitalName', 'status', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(userId) && isAdmin();
+      allow delete: if isValidId(userId) && isPrimaryAdmin();
     }
 
     match /hospitalRequests/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isAnyAdmin());
+      allow list: if isAnyAdmin();
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidHospitalRequest(incoming())
@@ -701,23 +745,24 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
-        && isAdmin()
+        && isAnyAdmin()
         && isValidHospitalRequest(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
-      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) && (isOwner(userId) || isPrimaryAdmin());
     }
 
+    // Secondary Admins have ZERO administrative access to /hospitalRecords.
     match /hospitalRecords/{recordId} {
       allow get: if isValidId(recordId) && (
-        isAdmin()
+        isPrimaryAdmin()
         || (isSignedIn() && existing().patientEmail == request.auth.token.email.lower())
         || (hasActiveStaffLink() && existing().hospitalId == staffHospitalId() && isApprovedHospital(existing().hospitalId))
       );
       allow list: if isSignedIn() && (
-        isAdmin()
+        isPrimaryAdmin()
         || existing().patientEmail == request.auth.token.email.lower()
         || (hasActiveStaffLink() && existing().hospitalId == staffHospitalId() && isApprovedHospital(existing().hospitalId))
       );
@@ -730,7 +775,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isApprovedHospital(incoming().hospitalId)
-        && (isAdmin() || (hasActiveStaffLink() && incoming().hospitalId == staffHospitalId()));
+        && (isPrimaryAdmin() || (hasActiveStaffLink() && incoming().hospitalId == staffHospitalId()));
       allow update: if isValidId(recordId)
         && isSignedIn()
         && isValidHospitalPatientRecord(incoming())
@@ -738,9 +783,9 @@ service cloud.firestore {
         && incoming().hospitalId == existing().hospitalId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isAdmin() || (hasActiveStaffLink() && existing().hospitalId == staffHospitalId() && isApprovedHospital(existing().hospitalId)))
+        && (isPrimaryAdmin() || (hasActiveStaffLink() && existing().hospitalId == staffHospitalId() && isApprovedHospital(existing().hospitalId)))
         && (
-          isAdmin()
+          isPrimaryAdmin()
           || (
             incoming().uploadedByUid == request.auth.uid
             && incoming().uploadedByEmail == request.auth.token.email.lower()
@@ -763,35 +808,35 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(recordId) && (
-        isAdmin()
+        isPrimaryAdmin()
         || (hasActiveStaffLink() && existing().hospitalId == staffHospitalId() && isApprovedHospital(existing().hospitalId))
       );
     }
 
     match /qaRuns/{runId} {
-      allow get: if isValidId(runId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(runId) && isAnyAdmin();
+      allow list: if isAnyAdmin();
       allow create: if isValidId(runId)
-        && isAdmin()
+        && isAnyAdmin()
         && isValidChatbotQaRun(incoming())
         && incoming().id == runId
         && incoming().runByUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isValidId(runId) && isAdmin();
+      allow delete: if isValidId(runId) && isPrimaryAdmin();
     }
 
     match /qaCases/{caseId} {
-      allow get: if isValidId(caseId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(caseId) && isAnyAdmin();
+      allow list: if isAnyAdmin();
       allow create: if isValidId(caseId)
-        && isAdmin()
+        && isAnyAdmin()
         && isValidCustomQaCase(incoming())
         && incoming().id == caseId
         && incoming().createdByUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isValidId(caseId) && isAdmin();
+      allow delete: if isValidId(caseId) && isPrimaryAdmin();
     }
 
     match /homeCheckIns/{checkInId} {
@@ -829,7 +874,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
+          isAnyAdmin()
           || (
             hasActiveStaffLink()
             && incoming().hospitalId == staffHospitalId()
@@ -845,7 +890,7 @@ service cloud.firestore {
         && incoming().updatedByUid == request.auth.uid
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
+          isAnyAdmin()
           || (
             hasActiveStaffLink()
             && existing().hospitalId == staffHospitalId()
@@ -853,7 +898,7 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(policyId) && (
-        isAdmin()
+        isPrimaryAdmin()
         || (hasActiveStaffLink() && existing().hospitalId == staffHospitalId() && isApprovedHospital(existing().hospitalId))
       );
     }
@@ -928,8 +973,8 @@ service cloud.firestore {
     }
 
     match /safetyEvents/{eventId} {
-      allow get: if isValidId(eventId) && (isOwner(existing().ownerId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid);
+      allow get: if isValidId(eventId) && (isOwner(existing().ownerId) || isAnyAdmin());
+      allow list: if isAnyAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid);
       allow create: if isValidId(eventId)
         && isSignedIn()
         && isValidSafetyEvent(incoming())
@@ -938,7 +983,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/sessions/$(incoming().sessionId))
         && getAfter(/databases/$(database)/documents/sessions/$(incoming().sessionId)).data.ownerId == request.auth.uid;
       allow update: if false;
-      allow delete: if isValidId(eventId) && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isValidId(eventId) && (isOwner(existing().ownerId) || isPrimaryAdmin());
     }
   }
 }

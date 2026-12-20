@@ -39,6 +39,7 @@ import {
   subscribeUsersAdmin,
   updateHospitalStatusAdmin,
   type AdminGrantRecord,
+  type AdminTier,
   type ChatbotQaRunRecord,
   type ClinicPolicyNoteRecord,
   type CustomQaCaseRecord,
@@ -55,7 +56,9 @@ type AdminConsoleViewProps = {
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
+  adminTier: AdminTier;
   isAdmin: boolean;
+  isPrimaryAdmin: boolean;
   onSignIn: () => void;
   onRolesChanged: () => Promise<void>;
 };
@@ -158,7 +161,9 @@ export function AdminConsoleView({
   user,
   authReady,
   signingIn,
+  adminTier,
   isAdmin,
+  isPrimaryAdmin,
   onSignIn,
   onRolesChanged,
 }: AdminConsoleViewProps) {
@@ -209,6 +214,7 @@ export function AdminConsoleView({
   const [hospStaffEmail, setHospStaffEmail] = useState("");
   const [creatingHosp, setCreatingHosp] = useState(false);
   const [staffAddInputs, setStaffAddInputs] = useState<Record<string, string>>({});
+  const [adminActionError, setAdminActionError] = useState<string | null>(null);
 
   // Global clinic guidance form
   const [globalPolicyTitle, setGlobalPolicyTitle] = useState("");
@@ -225,6 +231,12 @@ export function AdminConsoleView({
   >("all");
 
   useEffect(() => {
+    if (!isPrimaryAdmin && section === "users") {
+      setSection("qa");
+    }
+  }, [isPrimaryAdmin, section]);
+
+  useEffect(() => {
     if (!authReady || !isSignedIn || !isAdmin) {
       setHospitals([]);
       setRequests([]);
@@ -237,24 +249,36 @@ export function AdminConsoleView({
       setClinicPolicies([]);
       setSuiteResults({});
       setCustomResult(null);
+      setAdminActionError(null);
       return;
     }
 
-    const unsubs = [
+    const unsubs: Array<() => void> = [
       subscribeAllHospitalsAdmin(setHospitals),
       subscribeHospitalRequestsAdmin(setRequests),
-      subscribeAllHospitalRecordsAdmin(setRecords),
-      subscribeUsersAdmin(setUsers),
-      subscribeAdminsList(setAdmins),
       subscribeAllSafetyEventsAdmin(setSafetyEvents),
       subscribeQaRunsAdmin(setQaRuns),
       subscribeCustomQaCases(setCustomCases),
       subscribeClinicPolicies(setClinicPolicies),
     ];
+
+    // Secondary admins have ZERO access to /hospitalRecords, /users, and /admins lists.
+    if (isPrimaryAdmin) {
+      unsubs.push(
+        subscribeAllHospitalRecordsAdmin(setRecords),
+        subscribeUsersAdmin(setUsers),
+        subscribeAdminsList(setAdmins),
+      );
+    } else {
+      setRecords([]);
+      setUsers([]);
+      setAdmins([]);
+    }
+
     return () => {
       for (const u of unsubs) u();
     };
-  }, [authReady, isSignedIn, isAdmin]);
+  }, [authReady, isSignedIn, isAdmin, isPrimaryAdmin]);
 
   const adminUidSet = useMemo(() => new Set(admins.map((a) => a.uid)), [admins]);
   const pendingRequests = useMemo(() => requests.filter((r) => r.status === "pending"), [requests]);
@@ -442,7 +466,7 @@ export function AdminConsoleView({
     let hospitalContext: HospitalContextSummary[] = [];
     if (selectedRecordId === "sample") {
       hospitalContext = [SAMPLE_HOSPITAL_CONTEXT];
-    } else if (selectedRecordId !== "none") {
+    } else if (isPrimaryAdmin && selectedRecordId !== "none") {
       const rec = records.find((r) => r.id === selectedRecordId);
       if (rec) {
         hospitalContext = [
@@ -519,11 +543,16 @@ export function AdminConsoleView({
     e.preventDefault();
     if (!user?.uid || !hospName.trim() || !hospCity.trim() || !hospDept.trim()) return;
     setCreatingHosp(true);
+    setAdminActionError(null);
     try {
       const emails = hospStaffEmail
         .split(",")
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean);
+      if (!isPrimaryAdmin && user.email && emails.includes(user.email.toLowerCase())) {
+        setAdminActionError("Secondary admins cannot add their own email as hospital staff.");
+        return;
+      }
       await createHospitalFacilityAdmin({
         adminUid: user.uid,
         name: hospName,
@@ -537,6 +566,10 @@ export function AdminConsoleView({
       setHospDept("");
       setHospPhone("");
       setHospStaffEmail("");
+    } catch (err) {
+      setAdminActionError(
+        err instanceof Error ? err.message : "Could not register hospital facility.",
+      );
     } finally {
       setCreatingHosp(false);
     }
@@ -622,26 +655,59 @@ export function AdminConsoleView({
             </div>
           </div>
           <p className="mt-4 text-sm leading-relaxed text-foreground">
-            Primary administration is bootstrapped for{" "}
-            <span className="font-mono font-semibold">{BOOTSTRAPPED_ADMIN_EMAIL}</span>, or any
-            existing administrator can grant your account admin access under Users &amp; Roles.
+            Primary administration is bootstrapped exclusively for{" "}
+            <span className="font-mono font-semibold">{BOOTSTRAPPED_ADMIN_EMAIL}</span>. Only the
+            Primary Admin can grant Secondary Admin privileges under Users &amp; Roles.
           </p>
         </div>
       </div>
     );
   }
 
+  const adminTabs: Array<{ id: AdminSection; label: string }> = [
+    { id: "qa", label: "Chatbot QA & checks" },
+    {
+      id: "hospitals",
+      label:
+        pendingRequests.length > 0
+          ? `Hospitals (${pendingRequests.length} pending)`
+          : "Hospitals & guidance",
+    },
+    ...(isPrimaryAdmin ? [{ id: "users" as const, label: `Users & roles (${users.length})` }] : []),
+    { id: "audit", label: "Safety audit" },
+  ];
+
+  const kpis = isPrimaryAdmin
+    ? [
+        { label: "Hospitals", value: hospitals.length },
+        { label: "Hospital patient records", value: records.length },
+        { label: "Registered users", value: users.length },
+        { label: "Safety audit events", value: safetyEvents.length },
+      ]
+    : [
+        { label: "Hospitals", value: hospitals.length },
+        { label: "Pending requests", value: pendingRequests.length },
+        { label: "Saved QA runs", value: qaRuns.length },
+        { label: "Safety audit events", value: safetyEvents.length },
+      ];
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="text-xs font-semibold text-primary">Administrator · {user?.email}</div>
+          <div className="text-xs font-semibold text-primary">
+            {adminTier === "primary"
+              ? "Primary Administrator (Full Access)"
+              : "Secondary Administrator (Scoped Operations)"}{" "}
+            · {user?.email}
+          </div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Governance &amp; chatbot verification
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Verify chatbot behavior with saved regression suites, approve hospital onboarding,
-            publish global guidance, govern roles, and review safety audit logs.
+            {isPrimaryAdmin
+              ? "Verify chatbot behavior with saved regression suites, approve hospital onboarding, publish global guidance, govern roles, and review safety audit logs."
+              : "Run chatbot QA regression suites, review hospital onboarding requests, publish clinic guidance, and inspect non-PHI safety audit events. Patient records and user RBAC remain Primary-Admin-only."}
           </p>
         </div>
 
@@ -650,20 +716,7 @@ export function AdminConsoleView({
           aria-label="Admin sections"
           className="flex flex-wrap items-center gap-1 rounded-xl bg-secondary p-1"
         >
-          {(
-            [
-              { id: "qa", label: "Chatbot QA & checks" },
-              {
-                id: "hospitals",
-                label:
-                  pendingRequests.length > 0
-                    ? `Hospitals (${pendingRequests.length} pending)`
-                    : "Hospitals & guidance",
-              },
-              { id: "users", label: `Users & roles (${users.length})` },
-              { id: "audit", label: "Safety audit" },
-            ] as const
-          ).map((tab) => (
+          {adminTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -680,6 +733,15 @@ export function AdminConsoleView({
           ))}
         </div>
       </div>
+
+      {adminActionError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-danger/40 bg-danger-surface px-4 py-3 text-sm text-danger"
+        >
+          {adminActionError}
+        </div>
+      )}
 
       {/* Actionable Pending Requests Banner when on another tab */}
       {pendingRequests.length > 0 && section !== "hospitals" && (
@@ -706,12 +768,7 @@ export function AdminConsoleView({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 divide-y divide-border rounded-2xl border border-border bg-card sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-        {[
-          { label: "Hospitals", value: hospitals.length },
-          { label: "Hospital patient records", value: records.length },
-          { label: "Registered users", value: users.length },
-          { label: "Safety audit events", value: safetyEvents.length },
-        ].map((kpi) => (
+        {kpis.map((kpi) => (
           <div key={kpi.label} className="px-5 py-4">
             <div className="text-xs font-medium text-muted-foreground">{kpi.label}</div>
             <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
@@ -813,14 +870,16 @@ export function AdminConsoleView({
                             <Play aria-hidden="true" className="h-3 w-3" />
                             <span>{busy ? "Running…" : "Run"}</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => void deleteCustomQaCase(custom.id)}
-                            aria-label={`Delete custom QA case ${custom.label}`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-danger"
-                          >
-                            <Trash2 aria-hidden="true" className="h-4 w-4" />
-                          </button>
+                          {isPrimaryAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => void deleteCustomQaCase(custom.id)}
+                              aria-label={`Delete custom QA case ${custom.label}`}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-danger"
+                            >
+                              <Trash2 aria-hidden="true" className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                       {r && <QaResultTraceLine result={r} />}
@@ -953,11 +1012,12 @@ export function AdminConsoleView({
                     >
                       <option value="sample">Sample: Harborview Diabetes + CKD</option>
                       <option value="none">None (General question only)</option>
-                      {records.map((rec) => (
-                        <option key={rec.id} value={rec.id}>
-                          {rec.hospitalName}: {rec.patientName} ({rec.primaryDiagnosis})
-                        </option>
-                      ))}
+                      {isPrimaryAdmin &&
+                        records.map((rec) => (
+                          <option key={rec.id} value={rec.id}>
+                            {rec.hospitalName}: {rec.patientName} ({rec.primaryDiagnosis})
+                          </option>
+                        ))}
                     </select>
                   </div>
 
@@ -1180,18 +1240,20 @@ export function AdminConsoleView({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void updateHospitalStatusAdmin(
-                              h.id,
-                              h.status === "approved" ? "suspended" : "approved",
-                            )
-                          }
-                          className="min-h-9 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"
-                        >
-                          {h.status === "approved" ? "Suspend" : "Approve"}
-                        </button>
+                        {(isPrimaryAdmin || h.status === "pending") && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void updateHospitalStatusAdmin(
+                                h.id,
+                                h.status === "approved" ? "suspended" : "approved",
+                              )
+                            }
+                            className="min-h-9 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"
+                          >
+                            {h.status === "approved" ? "Suspend" : "Approve"}
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex gap-2">
@@ -1208,12 +1270,30 @@ export function AdminConsoleView({
                         <button
                           type="button"
                           onClick={() => {
-                            const emailVal = staffAddInputs[h.id] ?? "";
-                            if (emailVal.includes("@")) {
-                              void addHospitalStaffEmailAdmin(h, emailVal).then(() => {
-                                setStaffAddInputs((prev) => ({ ...prev, [h.id]: "" }));
-                              });
+                            const emailVal = (staffAddInputs[h.id] ?? "").trim().toLowerCase();
+                            if (!emailVal.includes("@")) return;
+                            if (
+                              !isPrimaryAdmin &&
+                              user?.email &&
+                              emailVal === user.email.toLowerCase()
+                            ) {
+                              setAdminActionError(
+                                "Secondary admins cannot add their own email to hospital staff.",
+                              );
+                              return;
                             }
+                            setAdminActionError(null);
+                            void addHospitalStaffEmailAdmin(h, emailVal)
+                              .then(() => {
+                                setStaffAddInputs((prev) => ({ ...prev, [h.id]: "" }));
+                              })
+                              .catch((err) => {
+                                setAdminActionError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Could not authorize hospital staff email.",
+                                );
+                              });
                           }}
                           className="min-h-9 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-secondary"
                         >
@@ -1248,14 +1328,16 @@ export function AdminConsoleView({
                         <div className="text-xs font-semibold text-foreground">{pol.title}</div>
                         <p className="mt-0.5 text-xs text-muted-foreground">{pol.guidance}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void deleteClinicPolicy(pol.id)}
-                        aria-label={`Remove global guidance ${pol.title}`}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-danger"
-                      >
-                        <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                      </button>
+                      {isPrimaryAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => void deleteClinicPolicy(pol.id)}
+                          aria-label={`Remove global guidance ${pol.title}`}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-danger"
+                        >
+                          <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -1393,8 +1475,8 @@ export function AdminConsoleView({
         </div>
       )}
 
-      {/* SECTION 3: USERS & ROLES (WITH SEARCH & ROLE FILTER) */}
-      {section === "users" && (
+      {/* SECTION 3: USERS & ROLES (PRIMARY ADMIN ONLY) */}
+      {isPrimaryAdmin && section === "users" && (
         <section className="rounded-2xl border border-border bg-card p-6">
           <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -1402,9 +1484,10 @@ export function AdminConsoleView({
                 Users &amp; RBAC governance
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Manage administrator privileges. Bootstrapped owner{" "}
-                <span className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</span> always retains admin
-                access.
+                Grant or revoke Secondary Admin privileges (scoped QA, onboarding &amp; safety
+                audit; zero patient record access). Primary owner{" "}
+                <span className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</span> always retains full
+                root access.
               </p>
             </div>
 
@@ -1480,7 +1563,7 @@ export function AdminConsoleView({
                           {u.email}
                         </td>
                         <td className="py-3 pr-3 text-xs font-semibold text-foreground">
-                          {isPrimary ? "Primary Admin" : hasGrant ? "Admin" : u.role}
+                          {isPrimary ? "Primary Admin" : hasGrant ? "Secondary Admin" : u.role}
                         </td>
                         <td className="py-3 text-right">
                           {isPrimary ? (
@@ -1493,7 +1576,7 @@ export function AdminConsoleView({
                               }
                               className="min-h-8 rounded-lg border border-border px-3 py-1 text-xs font-medium text-danger hover:bg-secondary"
                             >
-                              Revoke admin
+                              Revoke secondary admin
                             </button>
                           ) : (
                             <button
@@ -1505,7 +1588,7 @@ export function AdminConsoleView({
                               className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border px-3 py-1 text-xs font-medium text-primary hover:bg-secondary"
                             >
                               <UserCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                              <span>Grant admin</span>
+                              <span>Grant secondary admin</span>
                             </button>
                           )}
                         </td>

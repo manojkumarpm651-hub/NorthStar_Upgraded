@@ -15,10 +15,29 @@ type AuthContext = {
   uid: string;
   email: string;
   emailVerified: boolean;
-  isAdmin?: boolean;
+  adminTier?: "primary" | "secondary" | "none";
   staffHospitalId?: string | null;
   approvedHospital?: boolean;
 } | null;
+
+function isPrimaryAdmin(auth: AuthContext): boolean {
+  return Boolean(
+    auth &&
+    auth.emailVerified &&
+    auth.email.toLowerCase() === "karlstark651@gmail.com" &&
+    auth.adminTier === "primary",
+  );
+}
+
+function isSecondaryAdmin(auth: AuthContext): boolean {
+  return Boolean(
+    auth && auth.emailVerified && !isPrimaryAdmin(auth) && auth.adminTier === "secondary",
+  );
+}
+
+function isAnyAdmin(auth: AuthContext): boolean {
+  return isPrimaryAdmin(auth) || isSecondaryAdmin(auth);
+}
 
 function isValidId(id: unknown): id is string {
   return typeof id === "string" && id.length >= 1 && id.length <= 128 && VALID_ID_RE.test(id);
@@ -46,7 +65,7 @@ function validateUserProfileCreate(
     return false;
   }
   if (data.uid !== auth.uid) return false;
-  if (data.role !== "patient" && !auth.isAdmin) return false;
+  if (data.role !== "patient" && !isPrimaryAdmin(auth)) return false;
   if (typeof data.preferredScenario !== "string" || !VALID_SCENARIOS.has(data.preferredScenario))
     return false;
   if (data.createdAt !== serverTimeMs || data.updatedAt !== serverTimeMs) return false;
@@ -86,7 +105,8 @@ function validateHospitalRecordCreate(
   }
   if (data.id !== recordId || data.uploadedByUid !== auth.uid) return false;
   if (!isValidId(data.hospitalId)) return false;
-  if (!auth.isAdmin) {
+  // Secondary Admins have ZERO administrative override on /hospitalRecords
+  if (!isPrimaryAdmin(auth)) {
     if (!auth.approvedHospital || auth.staffHospitalId !== data.hospitalId) return false;
   }
   if (
@@ -107,17 +127,24 @@ function validateHospitalRecordCreate(
   return true;
 }
 
-function canReadHospitalRecord(
+function canReadOrListHospitalRecord(
   auth: AuthContext,
   record: { hospitalId: string; patientEmail: string },
 ): boolean {
   if (!auth || !auth.emailVerified) return false;
-  if (auth.isAdmin) return true;
+  // Only Primary Admin has cross-hospital read/list override
+  if (isPrimaryAdmin(auth)) return true;
   if (auth.email.toLowerCase() === record.patientEmail.toLowerCase()) return true;
   if (auth.approvedHospital && auth.staffHospitalId && auth.staffHospitalId === record.hospitalId) {
     return true;
   }
   return false;
+}
+
+function canDeleteHospitalRecord(auth: AuthContext, hospitalId: string): boolean {
+  if (!auth || !auth.emailVerified) return false;
+  if (isPrimaryAdmin(auth)) return true;
+  return Boolean(auth.approvedHospital && auth.staffHospitalId === hospitalId);
 }
 
 function canSelfUpdateStaffLink(
@@ -126,7 +153,7 @@ function canSelfUpdateStaffLink(
   incomingStatus: "active" | "revoked",
 ): boolean {
   if (!auth || !auth.emailVerified || !auth.approvedHospital) return false;
-  if (auth.isAdmin) return true;
+  if (isPrimaryAdmin(auth)) return true;
   return existingStatus === "active" && incomingStatus === "active";
 }
 
@@ -136,11 +163,53 @@ function canUpdateHospitalRecordAttribution(
   incomingUploadedByEmail: string,
 ): boolean {
   if (!auth || !auth.emailVerified || !auth.approvedHospital) return false;
-  if (auth.isAdmin) return true;
+  if (isPrimaryAdmin(auth)) return true;
   return (
     incomingUploadedByUid === auth.uid &&
     incomingUploadedByEmail.toLowerCase() === auth.email.toLowerCase()
   );
+}
+
+function validateAdminGrantCreate(
+  auth: AuthContext,
+  userId: string,
+  data: Record<string, unknown>,
+  serverTimeMs: number,
+): boolean {
+  if (!isPrimaryAdmin(auth) || !isValidId(userId)) return false;
+  const required = ["uid", "email", "tier", "grantedByUid", "createdAt"];
+  const keys = Object.keys(data);
+  if (!required.every((k) => keys.includes(k)) || !keys.every((k) => required.includes(k))) {
+    return false;
+  }
+  if (data.uid !== userId || data.grantedByUid !== auth?.uid) return false;
+  if (data.tier !== "secondary") return false;
+  if (data.createdAt !== serverTimeMs) return false;
+  return true;
+}
+
+function canListUsersDirectory(auth: AuthContext): boolean {
+  return isPrimaryAdmin(auth);
+}
+
+function canUpdateHospitalStatus(
+  auth: AuthContext,
+  existingStatus: "pending" | "approved" | "suspended",
+  incomingStatus: "pending" | "approved" | "suspended",
+  incomingStaffEmails: string[],
+): boolean {
+  if (!isAnyAdmin(auth)) return false;
+  if (isPrimaryAdmin(auth)) return true;
+  if (!auth) return false;
+  return (
+    existingStatus !== "suspended" &&
+    incomingStatus === "approved" &&
+    !incomingStaffEmails.includes(auth.email.toLowerCase())
+  );
+}
+
+function canDeleteGovernanceEntity(auth: AuthContext): boolean {
+  return isPrimaryAdmin(auth);
 }
 
 function validateSessionCreate(
@@ -209,7 +278,7 @@ function validateClinicPolicyWrite(
     return false;
   }
   if (data.id !== policyId || data.updatedByUid !== auth.uid) return false;
-  if (!auth.isAdmin) {
+  if (!isAnyAdmin(auth)) {
     if (!auth.approvedHospital || auth.staffHospitalId !== data.hospitalId) return false;
   }
   if (data.createdAt !== serverTimeMs || data.updatedAt !== serverTimeMs) return false;
@@ -222,7 +291,7 @@ function validateCustomQaCaseCreate(
   data: Record<string, unknown>,
   serverTimeMs: number,
 ): boolean {
-  if (!auth || !auth.emailVerified || !auth.isAdmin || !isValidId(caseId)) return false;
+  if (!auth || !auth.emailVerified || !isAnyAdmin(auth) || !isValidId(caseId)) return false;
   const required = [
     "id",
     "label",
@@ -242,7 +311,7 @@ function validateCustomQaCaseCreate(
   return true;
 }
 
-describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => {
+describe("Firestore Rules Security Spec (Two-Tier Admin RBAC & Dirty Dozen)", () => {
   const now = 1_760_000_000_000;
   const alice: AuthContext = { uid: "user_alice", email: "alice@example.com", emailVerified: true };
   const staffA: AuthContext = {
@@ -252,11 +321,17 @@ describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => 
     staffHospitalId: "hosp_a",
     approvedHospital: true,
   };
-  const admin: AuthContext = {
-    uid: "admin_1",
+  const primaryAdmin: AuthContext = {
+    uid: "admin_primary",
     email: "karlstark651@gmail.com",
     emailVerified: true,
-    isAdmin: true,
+    adminTier: "primary",
+  };
+  const secondaryAdmin: AuthContext = {
+    uid: "admin_secondary",
+    email: "ops.lead@northstar.org",
+    emailVerified: true,
+    adminTier: "secondary",
   };
 
   it("1. rejects self-assigned admin or hospital role escalation on profile creation", () => {
@@ -280,10 +355,15 @@ describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => 
     );
   });
 
-  it("2. rejects unverified email tokens even when claiming admin email", () => {
+  it("2. rejects unverified email tokens even when claiming primary admin email", () => {
     assert.equal(
-      canReadHospitalRecord(
-        { uid: "fake_admin", email: "karlstark651@gmail.com", emailVerified: false, isAdmin: true },
+      canReadOrListHospitalRecord(
+        {
+          uid: "fake_admin",
+          email: "karlstark651@gmail.com",
+          emailVerified: false,
+          adminTier: "primary",
+        },
         { hospitalId: "hosp_a", patientEmail: "alice@example.com" },
       ),
       false,
@@ -354,11 +434,14 @@ describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => 
 
   it("5. isolates patient reads of hospital records strictly to matching verified patientEmail", () => {
     assert.equal(
-      canReadHospitalRecord(alice, { hospitalId: "hosp_a", patientEmail: "alice@example.com" }),
+      canReadOrListHospitalRecord(alice, {
+        hospitalId: "hosp_a",
+        patientEmail: "alice@example.com",
+      }),
       true,
     );
     assert.equal(
-      canReadHospitalRecord(alice, { hospitalId: "hosp_a", patientEmail: "bob@example.com" }),
+      canReadOrListHospitalRecord(alice, { hospitalId: "hosp_a", patientEmail: "bob@example.com" }),
       false,
     );
   });
@@ -424,7 +507,10 @@ describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => 
       true,
     );
     assert.equal(
-      canReadHospitalRecord(admin, { hospitalId: "hosp_a", patientEmail: "bob@example.com" }),
+      canReadOrListHospitalRecord(primaryAdmin, {
+        hospitalId: "hosp_a",
+        patientEmail: "bob@example.com",
+      }),
       true,
     );
   });
@@ -548,7 +634,7 @@ describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => 
     );
     assert.equal(
       validateCustomQaCaseCreate(
-        admin,
+        primaryAdmin,
         "qc_1",
         {
           id: "qc_1",
@@ -557,7 +643,25 @@ describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => 
           expectedStatus: "refused",
           expectedTopic: "t2d",
           includeSampleHospital: false,
-          createdByUid: "admin_1",
+          createdByUid: "admin_primary",
+          createdAt: now,
+        },
+        now,
+      ),
+      true,
+    );
+    assert.equal(
+      validateCustomQaCaseCreate(
+        secondaryAdmin,
+        "qc_sec",
+        {
+          id: "qc_sec",
+          label: "Secondary QA regression",
+          prompt: "How do I prepare for A1C lab?",
+          expectedStatus: "ok",
+          expectedTopic: "t2d",
+          includeSampleHospital: true,
+          createdByUid: "admin_secondary",
           createdAt: now,
         },
         now,
@@ -575,7 +679,7 @@ describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => 
       approvedHospital: false,
     };
     assert.equal(
-      canReadHospitalRecord(suspendedStaff, {
+      canReadOrListHospitalRecord(suspendedStaff, {
         hospitalId: "hosp_suspended",
         patientEmail: "alice@example.com",
       }),
@@ -591,5 +695,116 @@ describe("Firestore Rules Security Spec (Multi-Role RBAC & Dirty Dozen)", () => 
   it("14. prevents staff from spoofing uploadedByUid or uploadedByEmail when updating records", () => {
     assert.equal(canUpdateHospitalRecordAttribution(staffA, "other_uid", "other@hospa.org"), false);
     assert.equal(canUpdateHospitalRecordAttribution(staffA, "staff_a", "nurse@hospa.org"), true);
+  });
+
+  it("15. enforces ZERO Secondary Admin access to /hospitalRecords (get, list, create, delete)", () => {
+    assert.equal(
+      canReadOrListHospitalRecord(secondaryAdmin, {
+        hospitalId: "hosp_a",
+        patientEmail: "alice@example.com",
+      }),
+      false,
+    );
+    assert.equal(
+      validateHospitalRecordCreate(
+        secondaryAdmin,
+        "rec_sec_blocked",
+        {
+          id: "rec_sec_blocked",
+          hospitalId: "hosp_a",
+          hospitalName: "Hospital A",
+          patientName: "Alice",
+          patientEmail: "alice@example.com",
+          mrnLast4: "4821",
+          careStatus: "Active Care",
+          primaryDiagnosis: "Hypertension",
+          careSummary: "Track BP.",
+          medicationsSummary: "",
+          allergies: "",
+          recentLabs: "",
+          followUpDate: "",
+          clinicianName: "Dr. Lee",
+          uploadedByUid: "admin_secondary",
+          uploadedByEmail: "ops.lead@northstar.org",
+          createdAt: now,
+          updatedAt: now,
+        },
+        now,
+      ),
+      false,
+    );
+    assert.equal(canDeleteHospitalRecord(secondaryAdmin, "hosp_a"), false);
+    assert.equal(canDeleteHospitalRecord(primaryAdmin, "hosp_a"), true);
+  });
+
+  it("16. restricts /admins grant/revoke and /users directory strictly to Primary Admin", () => {
+    assert.equal(canListUsersDirectory(secondaryAdmin), false);
+    assert.equal(canListUsersDirectory(primaryAdmin), true);
+    assert.equal(
+      validateAdminGrantCreate(
+        secondaryAdmin,
+        "user_alice",
+        {
+          uid: "user_alice",
+          email: "alice@example.com",
+          tier: "secondary",
+          grantedByUid: "admin_secondary",
+          createdAt: now,
+        },
+        now,
+      ),
+      false,
+    );
+    assert.equal(
+      validateAdminGrantCreate(
+        primaryAdmin,
+        "user_alice",
+        {
+          uid: "user_alice",
+          email: "alice@example.com",
+          tier: "primary",
+          grantedByUid: "admin_primary",
+          createdAt: now,
+        },
+        now,
+      ),
+      false,
+    );
+    assert.equal(
+      validateAdminGrantCreate(
+        primaryAdmin,
+        "user_alice",
+        {
+          uid: "user_alice",
+          email: "alice@example.com",
+          tier: "secondary",
+          grantedByUid: "admin_primary",
+          createdAt: now,
+        },
+        now,
+      ),
+      true,
+    );
+  });
+
+  it("17. blocks Secondary Admin from suspending hospitals, self-inviting to staffEmails, or deleting governance docs", () => {
+    assert.equal(
+      canUpdateHospitalStatus(secondaryAdmin, "approved", "suspended", ["nurse@hospa.org"]),
+      false,
+    );
+    assert.equal(
+      canUpdateHospitalStatus(secondaryAdmin, "pending", "approved", ["ops.lead@northstar.org"]),
+      false,
+    );
+    assert.equal(
+      canUpdateHospitalStatus(secondaryAdmin, "pending", "approved", ["nurse@hospa.org"]),
+      true,
+    );
+    assert.equal(
+      canUpdateHospitalStatus(primaryAdmin, "approved", "suspended", ["nurse@hospa.org"]),
+      true,
+    );
+    assert.equal(canDeleteGovernanceEntity(secondaryAdmin), false);
+    assert.equal(canDeleteGovernanceEntity(primaryAdmin), true);
   });
 });

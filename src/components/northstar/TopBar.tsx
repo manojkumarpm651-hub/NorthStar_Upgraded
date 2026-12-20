@@ -1,5 +1,6 @@
 import { type User } from "firebase/auth";
 import { LogIn, LogOut } from "lucide-react";
+import { type AdminTier } from "../../lib/firestore-service";
 import { type NavTab } from "./types";
 
 type TopBarProps = {
@@ -9,7 +10,7 @@ type TopBarProps = {
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
-  isAdmin: boolean;
+  adminTier: AdminTier;
   isHospitalStaff: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -22,7 +23,7 @@ export function TopBar({
   user,
   authReady,
   signingIn,
-  isAdmin,
+  adminTier,
   isHospitalStaff,
   onSignIn,
   onSignOut,
@@ -38,7 +39,14 @@ export function TopBar({
     { id: "admin", label: "Admin" },
   ];
 
-  const roleHint = isAdmin ? "Admin" : isHospitalStaff ? "Hospital" : null;
+  const roleHint =
+    adminTier === "primary"
+      ? "Primary Admin"
+      : adminTier === "secondary"
+        ? "Secondary Admin"
+        : isHospitalStaff
+          ? "Hospital"
+          : null;
 
   return (
     <header className="border-b border-border bg-card">

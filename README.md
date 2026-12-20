@@ -91,6 +91,7 @@ The browser never holds AI credentials (`GEMINI_API_KEY`) and never calls Gemini
 | Common medications (`amlodipine`, `methotrexate`, `"Can I skip..."`) missed precheck | Initial regex targeted only generic pill/insulin phrasing | Expanded deterministic medication & action patterns cleanly without blocking educational queries |
 | Oversized bodies & delimiter tags reached prompt formatting | No pre-parse byte guard or XML tag escaping | Added streaming byte-cap reader (`413`), per-IP rate limiter (`429`), and `wrapUntrustedBlock` sanitization |
 | Signing out left patient chat or hospital drafts visible in browser memory | State reset only cleared Firestore subscriptions | Added UID-transition cleanup clearing chat threads, audio playback, drafted hospital forms, and QA state |
+| Single-tier admin allowed any granted admin to browse all `/hospitalRecords` | `isAdmin()` granted cross-hospital PHI access uniformly across all admins | Implemented **3-Point Triangulated Two-Tier Admin RBAC** (`Primary Admin` vs `Secondary Admin`) blocking Secondary Admins from `/hospitalRecords`, `/users` PII, `/admins` grants, hospital suspension, and governance deletes (`RBAC-15..17`) |
 
 ---
 
@@ -106,7 +107,7 @@ The browser never holds AI credentials (`GEMINI_API_KEY`) and never calls Gemini
 ## Repository Contents
 
 - [`Northstar_Case_Study.pdf`](./Northstar_Case_Study.pdf) — Complete upgraded Product & Engineering Case Study PDF
-- [`Northstar_Test_Report.pdf`](./Northstar_Test_Report.pdf) & [`TEST_REPORT.md`](./TEST_REPORT.md) — Detailed 50-case test catalog & measured execution results
+- [`Northstar_Test_Report.pdf`](./Northstar_Test_Report.pdf) & [`TEST_REPORT.md`](./TEST_REPORT.md) — Detailed 53-case test catalog & measured execution results
 - [`PRD.md`](./PRD.md) & [`BUILD_REPORT.md`](./BUILD_REPORT.md) — Full Product Requirements Document & Architecture Build Report
 - [`walkthrough.md`](./walkthrough.md) & [`security_spec.md`](./security_spec.md) — Security audit summary, PoC traces & adversarial rules spec
 - [`firestore.rules`](./firestore.rules) & [`firebase-blueprint.json`](./firebase-blueprint.json) — Deployed Firestore security rules & 14-collection schema

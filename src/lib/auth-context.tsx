@@ -12,6 +12,7 @@ import { auth, signInWithGoogle, signOutUser, testFirestoreConnection } from "./
 import {
   resolveUserRoles,
   upsertUserProfile,
+  type AdminTier,
   type HospitalStaffLinkRecord,
 } from "./firestore-service";
 
@@ -20,7 +21,10 @@ type AuthContextValue = {
   authReady: boolean;
   authError: string | null;
   signingIn: boolean;
+  adminTier: AdminTier;
   isAdmin: boolean;
+  isPrimaryAdmin: boolean;
+  isSecondaryAdmin: boolean;
   staffLink: HospitalStaffLinkRecord | null;
   rolesReady: boolean;
   refreshRoles: () => Promise<void>;
@@ -35,7 +39,7 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminTier, setAdminTier] = useState<AdminTier>("none");
   const [staffLink, setStaffLink] = useState<HospitalStaffLinkRecord | null>(null);
   const [rolesReady, setRolesReady] = useState(false);
   const roleRequestIdRef = useRef(0);
@@ -43,7 +47,7 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
   const loadRoles = useCallback(async (nextUser: User | null) => {
     const requestId = ++roleRequestIdRef.current;
     if (!nextUser || !nextUser.emailVerified || !nextUser.email) {
-      setIsAdmin(false);
+      setAdminTier("none");
       setStaffLink(null);
       setRolesReady(true);
       return;
@@ -52,12 +56,12 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
       await upsertUserProfile(nextUser);
       const roles = await resolveUserRoles(nextUser);
       if (roleRequestIdRef.current !== requestId) return;
-      setIsAdmin(roles.isAdmin);
+      setAdminTier(roles.adminTier);
       setStaffLink(roles.staffLink);
     } catch (err) {
       if (roleRequestIdRef.current !== requestId) return;
       console.error("Failed to resolve user roles:", err);
-      setIsAdmin(false);
+      setAdminTier("none");
       setStaffLink(null);
     } finally {
       if (roleRequestIdRef.current === requestId) {
@@ -105,6 +109,10 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const isAdmin = adminTier !== "none";
+  const isPrimaryAdmin = adminTier === "primary";
+  const isSecondaryAdmin = adminTier === "secondary";
+
   return (
     <AuthContext.Provider
       value={{
@@ -112,7 +120,10 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
         authReady,
         authError,
         signingIn,
+        adminTier,
         isAdmin,
+        isPrimaryAdmin,
+        isSecondaryAdmin,
         staffLink,
         rolesReady,
         refreshRoles,
