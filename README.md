@@ -1,91 +1,117 @@
 # Northstar — Post-Diagnosis Care-Navigation Companion (Upgraded)
 
-> A full-stack TypeScript care-navigation companion built with **React 19 · TanStack Start · Google Gemini (`@google/genai`) · Firebase Auth & Cloud Firestore**. Helps recently diagnosed patients understand labs, medications, and next steps in plain language—**strictly information and care navigation, never medical diagnosis or dosing advice.**
+> A full-stack TypeScript care-navigation companion — **rebuilt end-to-end** on React 19, TanStack Start, Google Gemini (`@google/genai`), and Firebase Auth & Cloud Firestore.
+> Helps recently diagnosed patients understand labs, medications, and next steps in plain, sourced language — **strictly information and navigation, never diagnosis or treatment advice.**
 
 [![Live App](https://img.shields.io/badge/Live_App-Northstar_Upgraded-14524b?style=for-the-badge)](https://ais-pre-nohmkodpwmwkt5zhz2mdmk-1030709590256.asia-southeast1.run.app)
 &nbsp;
 [![Case Study PDF](https://img.shields.io/badge/Full_Case_Study-PDF-8a6414?style=for-the-badge)](./Northstar_Case_Study.pdf)
 &nbsp;
-[![PRD](https://img.shields.io/badge/Product_Spec-PRD.md-2c4a47?style=for-the-badge)](./PRD.md)
+[![Test Report PDF](https://img.shields.io/badge/Test_Report-50%2F50_Passing-1b6b52?style=for-the-badge)](./Northstar_Test_Report.pdf)
 
-`General auto-adaptive chat` · `Pre-model 911/988 & dosing gates` · `Hospital Portal & Admin QA` · `Firebase RBAC (14 collections)` · `store: false` · `Synthetic demo data · Not medical advice`
+`Auto-adaptive general companion` · `Pre-model 911/988 & dosing gates` · `Hospital Portal & Admin QA` · `Firebase RBAC (14 collections)` · `50 / 50 tests pass` · `Synthetic data · Not medical advice`
 
 ---
 
-## What's Inside This Upgraded Build
+## TL;DR
 
-Northstar has been completely rebuilt from a static prototype into a unified full-stack application with server-side Gemini endpoints, Firebase persistence, independent clinical collaboration portals, and verified defense-in-depth security:
+In the U.S., a new diagnosis often ends with a label, unfamiliar lab abbreviations, and anxious days before a follow-up visit. **Northstar Upgraded** replaces manual topic pickers with an **auto-adaptive care companion** that tailors grounded explanations, *Questions for your care team*, and recovery checklists to the patient's question, between-visit home check-ins, persistent care memories, clinic guidance, and hospital-uploaded care plans matched automatically by verified email — while staying strictly on the non-device side of **information and navigation, never diagnosis or treatment advice.**
 
-- **Auto-Adaptive General Companion (`Companion` tab):** Adapts automatically to the patient's question, prior chat turns, between-visit home check-ins, persistent care memory notes, clinic policy notes, and any hospital-uploaded care summary matched to their verified email—with real-time SSE streaming and natural read-aloud audio (`POST /api/tts`).
-- **Deterministic Pre-Model Safety Rails:** Medical emergencies (911) and crisis language (988), plus medication dosing/diagnostic demands, are caught deterministically on the server *before* calling Gemini (`modelBypassed: true`).
-- **Visit Prep & Recovery Hub (`Visit prep` tab):** Printable/copyable care-team question checklist, auto-generated recovery timeline synthesized from hospital summaries, and home health check-in logs.
-- **Vetted Knowledge Library (`Library` tab):** 22 curated educational guides and 11 plain-English glossary definitions across 6 clinical and navigation domains.
-- **Independent Hospital Portal (`Hospital` tab):** Separate Google-verified workflow allowing approved hospital clinicians to manage structured patient care summaries and publish non-PHI clinic guidance policies asynchronously from the chatbot.
-- **Admin Governance & Chatbot QA Console (`Admin` tab):** Built-in 6-case live UI chatbot verification suite + custom regression cases persisted to Firestore (`/qaRuns`, `/qaCases`), hospital onboarding approvals, user role management, and non-PHI safety event logs.
+What makes this upgrade production-grade in architecture:
+- **Deterministic pre-model safety gates** intercept medical red flags (`911`), self-harm crises (`988`), and explicit medication dosing/diagnostic demands *before Gemini is called* (`1 ms`, `modelBypassed: true`).
+- **Retrieval-grounded streaming replies (`POST /api/chat`)** cite only verified document IDs from retrieved sources, expose live pipeline trace scores, and support natural read-aloud WAV audio (`POST /api/tts`).
+- **Independent Hospital Portal & Admin QA Console** separate hospital care-summary workflows from the chatbot while giving admins a live UI-based chatbot test runner, hospital onboarding approvals, role management, and non-PHI safety logs.
+- **Defense-in-depth Firebase & API security** verified across **50 / 50 tests** (unit engine, API rate limits/payload caps, 14 adversarial Firestore RBAC rules, live API integration, and headless browser UI/accessibility/mobile checks).
 
-| Component | Stack / Details |
+| | |
 |---|---|
-| **Frontend** | React 19, TanStack Start / Router, Tailwind CSS v4, Web Speech API dictation |
-| **Server Runtime** | Nitro Node server (`src/server.ts`) hosting `POST /api/chat` (SSE + JSON) & `POST /api/tts` |
-| **AI Models** | Google Gemini via `@google/genai` (`gemini-helium` chat + `gemini-3.8-flash-lite-tts` audio, `store: false`) |
-| **Database & Auth** | Firebase Authentication (verified Google accounts) & Cloud Firestore (14 RBAC collections) |
-| **Repository** | [`github.com/manojkumarpm651-hub/NorthStar_Upgraded`](https://github.com/manojkumarpm651-hub/NorthStar_Upgraded) |
-| **Live Preview** | [Northstar Upgraded App](https://ais-pre-nohmkodpwmwkt5zhz2mdmk-1030709590256.asia-southeast1.run.app) |
+| **Evolution** | Rebuilt from an earlier Lovable + Make.com + Supabase prototype into a unified TypeScript full-stack platform |
+| **Stack** | React 19 · TanStack Start / Router · Nitro Node Server · `@google/genai` (`gemini-helium` & `gemini-3.8-flash-lite-tts`) · Firebase Auth & Firestore |
+| **Live App** | [Northstar Upgraded Preview](https://ais-pre-nohmkodpwmwkt5zhz2mdmk-1030709590256.asia-southeast1.run.app) |
+| **Repository** | [`manojkumarpm651-hub/NorthStar_Upgraded`](https://github.com/manojkumarpm651-hub/NorthStar_Upgraded) |
+| **Case Study & Reports** | [`Northstar_Case_Study.pdf`](./Northstar_Case_Study.pdf) · [`Northstar_Test_Report.pdf`](./Northstar_Test_Report.pdf) · [`PRD.md`](./PRD.md) · [`BUILD_REPORT.md`](./BUILD_REPORT.md) |
 
 ---
 
-## System Architecture
+## Built vs. Designed (Honest Scope)
+
+This is a **real, full-stack running application on synthetic patient scenarios** — it executes live Gemini Interactions API calls (`store: false`), synthesizes WAV audio, and enforces deployed Firestore RBAC rules. It uses synthetic scenarios and is not clinical software handling real HIPAA PHI.
+
+| ✅ Built (Working Full-Stack App) | 📐 Designed (Production Clinical Path) |
+|---|---|
+| General auto-adaptive SSE streaming chat + inline citation allowlist + Care Memory & Home Check-ins | BAA-covered LLM / cloud environment for regulated patient PHI |
+| Deterministic `911` / `988` emergency & dosing-refusal gates (`modelBypassed: true`, `1 ms` latency) | Bidirectional FHIR / HL7 EHR sync from health-system registries |
+| Google Verified Auth + 14 RBAC-enforced Firestore collections (deployed & adversarially tested) | Server-side Firebase ID Token / App Check enforcement on `/api/*` replacing guest API access |
+| Independent **Hospital Portal** (patient record CRUD + clinic guidance) & **Admin Console** (6-case live QA suite + custom regression tests) | Semantic pgvector / Vertex Vector Search over institution-specific clinical PDFs |
+
+---
+
+## Architecture
+
+The browser never holds AI credentials (`GEMINI_API_KEY`) and never calls Gemini directly. All model inference, rate limiting, payload size caps, prompt sanitization, and safety gates execute strictly server-side inside Nitro routes (`/api/chat`, `/api/tts`).
 
 ![Northstar Upgraded System Architecture](./assets/architecture.png)
 
-`Browser Workspace → Rate Limiter & Payload Caps → Pre-Model 911/988 & Dosing Gates → Topic & Retrieval Engine → Tagged Prompt Isolation → Gemini (store: false) → Verified Citations + Firestore RBAC Sync`
+`Browser Workspace → Rate Limiter & 32 KB/8 KB Caps → Pre-Model 911/988 & Dosing Gates → Weighted Auto-Topic & Retrieval Engine → Tagged Prompt Isolation → Gemini (store: false) → Allowlisted Citations + Cloud Firestore RBAC`
 
 ---
 
-## Live Screenshots
+## It Works — Live Evidence
 
 | Grounded Reply & Trace | Deterministic Scope Refusal | Pre-Model 911 Emergency Gate |
 |---|---|---|
 | ![Grounded Companion](./assets/grounded-companion.png) | ![Scope Refusal Gate](./assets/refusal-gate.png) | ![Emergency 911 Gate](./assets/emergency-gate.png) |
-| Auto-topic inference + allowlisted citations | Dosing change blocked in `2 ms` (no LLM call) | Urgent symptom route in `3 ms` (`modelBypassed`) |
+| Auto-topic inference (T2D + CKD), allowlisted citations, glossary & live trace | Dosing change refused deterministically in `2 ms` (model bypassed) | Urgent symptom route in `3 ms`, `Call 911` immediate card |
 
-| Visit Prep & Checklists | Vetted Knowledge Library |
-|---|---|
-| ![Visit Prep](./assets/visit-prep.png) | ![Knowledge Library](./assets/library-view.png) |
-| Care-team questions, timelines & check-ins | 22 curated guides + 11 glossary definitions |
+| Visit Prep & Recovery Hub | Vetted Knowledge Library | Independent Hospital & Admin Portals |
+|---|---|---|
+| ![Visit Prep](./assets/visit-prep.png) | ![Knowledge Library](./assets/library-view.png) | ![Hospital Portal](./assets/hospital-portal.png) |
+| Checklist, auto recovery timeline & home check-ins | 22 curated guides + 11 plain-English glossary terms | Separate staff care-plan & admin governance portals |
 
----
-
-## Security & Verification
-
-- **Firestore RBAC:** Default-deny catch-all, verified Google email enforcement (`email_verified == true`), strict field allowlists (`hasOnly`), server timestamps (`request.time`), hospital suspension/revocation checks, and uploader attribution locks across all 14 collections ([`firestore.rules`](./firestore.rules) & [`security_spec.md`](./security_spec.md)).
-- **Server API Protections:** Server-only `GEMINI_API_KEY`, `store: false`, bounded per-IP sliding-window rate limits (`429`), pre-parse payload byte limits (`413`), XML tag/control-character sanitization on untrusted context blocks, and security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`).
-- **Shared-Browser Hygiene:** Signing out or switching accounts clears in-memory chat history, audio playback, drafted hospital forms, and admin QA outputs.
-- **Verified Checks:** `27/27` automated tests passing across core safety/retrieval engine, API security guards, and Firestore security rules; `0` TypeScript errors; `0` ESLint errors; `0` dependency vulnerabilities (`bun audit`). Full PoC summary in [`walkthrough.md`](./walkthrough.md).
+**Full Test Suite Result: `50 / 50` Checks Passing (`100%`)** — covering engine unit tests (9), API security guards (4), adversarial Firestore RBAC rules (14), live HTTP `/api/chat` & `/api/tts` integration tests (13), and headless Chromium browser E2E, keyboard focus, `390×844` mobile layout, and `prefers-reduced-motion` tests (10). See [`TEST_REPORT.md`](./TEST_REPORT.md) and [`Northstar_Test_Report.pdf`](./Northstar_Test_Report.pdf).
 
 ---
 
-## Project Documentation & Structure
+## Responsible AI & Security (The Centerpiece)
 
-- [`Northstar_Case_Study.pdf`](./Northstar_Case_Study.pdf) — Full rebuilt case study PDF with live screenshots and architecture
-- [`PRD.md`](./PRD.md) — Product Requirements Document covering personas, functional specs, and non-functional safeguards
-- [`BUILD_REPORT.md`](./BUILD_REPORT.md) — Complete engineering build report & module inventory
-- [`walkthrough.md`](./walkthrough.md) — Security audit summary & verification traces
-- [`security_spec.md`](./security_spec.md) & [`firestore.rules`](./firestore.rules) — Database RBAC rules & adversarial test specification
-- [`firebase-blueprint.json`](./firebase-blueprint.json) — Schema blueprint for all 14 Firestore collections
-- `src/` — Application source (`src/server.ts`, `src/server/`, `src/lib/`, `src/routes/`, `src/components/northstar/`, `src/data/`)
+- **Deterministic Pre-Model Safety Rails:** Medical emergencies (`911`), mental-health crisis language (`988`), and dosing/diagnosis requests run in pure TypeScript *before* Gemini is invoked—safety never depends on prompt luck.
+- **Strict Hospital & Patient Isolation:** Hospital staff can only read, list, create, or update records for their currently `approved` hospital, cannot self-reactivate after revocation, and have uploader UID/email cryptographically enforced against `request.auth`. Patients only see records matching their verified lowercase email.
+- **API Hardening & Zero Retention:** Server calls set `store: false`, strip control/XML delimiter characters from untrusted user/hospital context before wrapping inside explicit data tags, enforce per-IP sliding-window throttling (`429`) and pre-parse byte caps (`413`), and attach `X-Content-Type-Options: nosniff` + `Referrer-Policy`.
+- **Shared-Device Privacy & Accessibility:** Signing out clears in-memory chat threads, audio playback, drafted hospital forms, and QA outputs; UI supports plain-language mode (`<= 90` words), Web Speech dictation, and WAV read-aloud.
 
 ---
 
-## Local Development
+## Engineering Log (Key Upgrades & Fixes Verified)
 
-1. Copy `.env.example` to `.env` and set your server-side `GEMINI_API_KEY`.
-2. Install dependencies and start the dev server on port `3000`:
+| Challenge Discovered | Root Cause | Resolution Implemented |
+|---|---|---|
+| Prototype relied on external Make webhooks & Supabase soft-secret auth | Fragmented multi-vendor prototype lacked strict RBAC & streaming | Rebuilt natively on TanStack Start + Nitro `/api/chat` & `/api/tts` + Firebase Auth & 14 Firestore collections |
+| Suspended hospital staff could still `list` patient records | `allow get/create/update` checked `isApprovedHospital()`, while `allow list` omitted it | Added `isApprovedHospital(existing().hospitalId)` to `list` and `clinicPolicies` delete rules (`RBAC-12` verified) |
+| Revoked staff could self-reactivate via profile link update | `hospitalStaff` owner update only checked email membership on hospital doc | Added `existing().status == 'active'` check (`RBAC-13` verified) |
+| Common medications (`amlodipine`, `methotrexate`, `"Can I skip..."`) missed precheck | Initial regex targeted only generic pill/insulin phrasing | Expanded deterministic medication & action patterns cleanly without blocking educational queries |
+| Oversized bodies & delimiter tags reached prompt formatting | No pre-parse byte guard or XML tag escaping | Added streaming byte-cap reader (`413`), per-IP rate limiter (`429`), and `wrapUntrustedBlock` sanitization |
+| Signing out left patient chat or hospital drafts visible in browser memory | State reset only cleared Firestore subscriptions | Added UID-transition cleanup clearing chat threads, audio playback, drafted hospital forms, and QA state |
 
-```bash
-bun install
-bun run dev
-```
+---
+
+## Known Limitations & Production Roadmap
+
+- **Unauthenticated Guest Chat & QA Context:** `/api/chat` and `/api/tts` allow unauthenticated Guest Mode calls (protected by per-IP throttling) and accept client-supplied `hospitalContext` for Admin QA simulation. Production healthcare deployments should require verified Firebase ID tokens / App Check on `/api/*` and resolve hospital records server-side via Firebase Admin SDK.
+- **Lexical Retrieval Scope:** Grounding uses weighted synonym + topic scoring over 22 vetted guides; enterprise scale can swap in vector embeddings behind `retrieveDocumentsWithTrace`.
+- **Clinic Policies Read Scope:** Non-PHI `/clinicPolicies` notes are readable by verified signed-in users so facility guidance appears smoothly; admins/staff must never place PHI inside policy notes.
+- **Firestore Array Bounds:** Due to Firestore rules lacking loops, bounded array validators check total list length and validate element `[0]` typing/length.
+
+---
+
+## Repository Contents
+
+- [`Northstar_Case_Study.pdf`](./Northstar_Case_Study.pdf) — Complete upgraded Product & Engineering Case Study PDF
+- [`Northstar_Test_Report.pdf`](./Northstar_Test_Report.pdf) & [`TEST_REPORT.md`](./TEST_REPORT.md) — Detailed 50-case test catalog & measured execution results
+- [`PRD.md`](./PRD.md) & [`BUILD_REPORT.md`](./BUILD_REPORT.md) — Full Product Requirements Document & Architecture Build Report
+- [`walkthrough.md`](./walkthrough.md) & [`security_spec.md`](./security_spec.md) — Security audit summary, PoC traces & adversarial rules spec
+- [`firestore.rules`](./firestore.rules) & [`firebase-blueprint.json`](./firebase-blueprint.json) — Deployed Firestore security rules & 14-collection schema
+- [`assets/`](./assets) — Live upgraded UI screenshots & architecture diagram
+- `src/` — Full-stack application code (`src/server.ts`, `src/server/`, `src/lib/`, `src/routes/`, `src/components/northstar/`, `src/data/`)
 
 ---
 
