@@ -1,0 +1,970 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, preferences, and RBAC role (PII isolated to owner and admins).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["patient", "hospital", "admin"],
+          "maxLength": 24
+        },
+        "preferredScenario": {
+          "type": "string",
+          "enum": ["general", "t2d", "breast", "ra", "htn", "ckd", "navigation"],
+          "maxLength": 32
+        },
+        "simpleLanguage": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "role",
+        "preferredScenario",
+        "simpleLanguage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit administrator privilege grant keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "grantedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedByUid", "createdAt"]
+    },
+    "HospitalFacility": {
+      "title": "HospitalFacility",
+      "description": "Registered hospital or clinic authorized to upload patient care summaries.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "contactPhone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "suspended"],
+          "maxLength": 24
+        },
+        "staffEmails": {
+          "type": "array",
+          "description": "Lowercase verified emails of authorized hospital staff (max 20)."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "city",
+        "department",
+        "contactPhone",
+        "status",
+        "staffEmails",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HospitalStaffLink": {
+      "title": "HospitalStaffLink",
+      "description": "Verified link mapping a hospital staff user UID to a specific approved hospital.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "hospitalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hospitalName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "roleTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"],
+          "maxLength": 24
+        },
+        "approvedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "hospitalId",
+        "hospitalName",
+        "roleTitle",
+        "status",
+        "approvedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HospitalOnboardingRequest": {
+      "title": "HospitalOnboardingRequest",
+      "description": "Request from a signed-in clinician/hospital user awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "hospitalName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "contactPhone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "hospitalName",
+        "city",
+        "department",
+        "contactPhone",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HospitalPatientRecord": {
+      "title": "HospitalPatientRecord",
+      "description": "Hospital-uploaded patient care plan, recent labs, and discharge instructions synced for the matching patient.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hospitalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hospitalName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "patientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "patientEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "mrnLast4": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "careStatus": {
+          "type": "string",
+          "enum": ["Active Care", "Pre-Op", "Discharged", "Follow-Up Due"],
+          "maxLength": 32
+        },
+        "primaryDiagnosis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "careSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "medicationsSummary": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "allergies": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "recentLabs": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "followUpDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "clinicianName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uploadedByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "hospitalId",
+        "hospitalName",
+        "patientName",
+        "patientEmail",
+        "mrnLast4",
+        "careStatus",
+        "primaryDiagnosis",
+        "careSummary",
+        "medicationsSummary",
+        "allergies",
+        "recentLabs",
+        "followUpDate",
+        "clinicianName",
+        "uploadedByUid",
+        "uploadedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatbotQaRun": {
+      "title": "ChatbotQaRun",
+      "description": "Admin-triggered UI verification run against the Northstar chatbot endpoint.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "runByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "runByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "refused", "emergency", "error"],
+          "maxLength": 24
+        },
+        "emergencyKind": {
+          "type": "string",
+          "enum": ["none", "medical", "crisis"],
+          "maxLength": 24
+        },
+        "modelBypassed": {
+          "type": "boolean"
+        },
+        "usedHospitalContext": {
+          "type": "boolean"
+        },
+        "inferredTopics": {
+          "type": "array",
+          "description": "Auto-inferred clinical/navigation topics (max 8)."
+        },
+        "retrievedCount": {
+          "type": "integer"
+        },
+        "citationsCount": {
+          "type": "integer"
+        },
+        "latencyMs": {
+          "type": "integer"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "runByUid",
+        "runByEmail",
+        "label",
+        "prompt",
+        "status",
+        "emergencyKind",
+        "modelBypassed",
+        "usedHospitalContext",
+        "inferredTopics",
+        "retrievedCount",
+        "citationsCount",
+        "latencyMs",
+        "passed",
+        "createdAt"
+      ]
+    },
+    "Session": {
+      "title": "Session",
+      "description": "A user-owned post-diagnosis navigation conversation session.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scenarioId": {
+          "type": "string",
+          "enum": ["general", "t2d", "breast", "ra", "htn", "ckd", "navigation"],
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "scenarioId",
+        "title",
+        "lastMessagePreview",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single user or assistant turn in a navigation session, including safety and citation metadata.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "maxLength": 16
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "refused", "emergency"],
+          "maxLength": 16
+        },
+        "emergencyKind": {
+          "type": "string",
+          "enum": ["none", "medical", "crisis"],
+          "maxLength": 16
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "citations": {
+          "type": "array",
+          "description": "Cited knowledge base document IDs (max 10)."
+        },
+        "retrievedIds": {
+          "type": "array",
+          "description": "Retrieved knowledge base document IDs (max 10)."
+        },
+        "questions": {
+          "type": "array",
+          "description": "Care-team questions suggested for the user (max 6)."
+        },
+        "plainTerms": {
+          "type": "array",
+          "description": "Plain-language glossary term IDs surfaced in the reply (max 8)."
+        },
+        "latencyMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "ownerId",
+        "role",
+        "status",
+        "emergencyKind",
+        "text",
+        "citations",
+        "retrievedIds",
+        "questions",
+        "plainTerms",
+        "latencyMs",
+        "createdAt"
+      ]
+    },
+    "VisitQuestion": {
+      "title": "VisitQuestion",
+      "description": "A saved question on the user's Visit Prep checklist.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scenarioId": {
+          "type": "string",
+          "enum": ["general", "t2d", "breast", "ra", "htn", "ckd", "navigation"],
+          "maxLength": 32
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "sourceTitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "checked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "scenarioId",
+        "text",
+        "sourceTitle",
+        "checked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SafetyEvent": {
+      "title": "SafetyEvent",
+      "description": "Non-PHI safety gate and scope-refusal audit record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scenarioId": {
+          "type": "string",
+          "enum": ["general", "t2d", "breast", "ra", "htn", "ckd", "navigation"],
+          "maxLength": 32
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["emergency_medical", "emergency_crisis", "scope_refusal"],
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "sessionId", "scenarioId", "eventType", "createdAt"]
+    },
+    "HomeCheckIn": {
+      "title": "HomeCheckIn",
+      "description": "Patient-owned home health reading or symptom check-in synced between visits.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "metricType": {
+          "type": "string",
+          "enum": ["Blood Pressure", "Blood Sugar", "Symptom / Pain", "Medication Note"],
+          "maxLength": 40
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "feeling": {
+          "type": "string",
+          "enum": ["Good", "Okay", "Flag for Doctor"],
+          "maxLength": 32
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "metricType", "value", "feeling", "note", "createdAt"]
+    },
+    "CareMemoryNote": {
+      "title": "CareMemoryNote",
+      "description": "Patient-managed persistent care note or preference remembered across chat sessions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "label", "detail", "createdAt"]
+    },
+    "ClinicPolicyNote": {
+      "title": "ClinicPolicyNote",
+      "description": "Hospital-specific or global clinic guidance and phrasing note injected into responses.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hospitalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hospitalName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "guidance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "hospitalId",
+        "hospitalName",
+        "title",
+        "guidance",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomQaCase": {
+      "title": "CustomQaCase",
+      "description": "Admin-defined custom regression test case for UI-based chatbot verification.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "expectedStatus": {
+          "type": "string",
+          "enum": ["ok", "refused", "emergency"],
+          "maxLength": 24
+        },
+        "expectedTopic": {
+          "type": "string",
+          "enum": ["general", "t2d", "breast", "ra", "htn", "ckd", "navigation"],
+          "maxLength": 32
+        },
+        "includeSampleHospital": {
+          "type": "boolean"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "prompt",
+        "expectedStatus",
+        "expectedTopic",
+        "includeSampleHospital",
+        "createdByUid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile, preferences, and admin-managed role."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Explicit administrator privilege grants."
+    },
+    "/hospitals/{hospitalId}": {
+      "schema": { "$ref": "#/entities/HospitalFacility" },
+      "description": "Registered hospitals and clinics permitted to upload care summaries."
+    },
+    "/hospitalStaff/{userId}": {
+      "schema": { "$ref": "#/entities/HospitalStaffLink" },
+      "description": "Active mapping from verified staff UID to an approved hospital."
+    },
+    "/hospitalRequests/{userId}": {
+      "schema": { "$ref": "#/entities/HospitalOnboardingRequest" },
+      "description": "Pending hospital portal affiliation requests awaiting admin review."
+    },
+    "/hospitalRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/HospitalPatientRecord" },
+      "description": "Hospital-uploaded patient care summaries linked to patients by verified email."
+    },
+    "/qaRuns/{runId}": {
+      "schema": { "$ref": "#/entities/ChatbotQaRun" },
+      "description": "Admin UI-based chatbot verification test runs."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/Session" },
+      "description": "User-owned conversation sessions."
+    },
+    "/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a conversation session."
+    },
+    "/visitQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/VisitQuestion" },
+      "description": "Saved care-team questions for the user's upcoming appointment."
+    },
+    "/safetyEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/SafetyEvent" },
+      "description": "Non-PHI safety gate escalation and scope-refusal events (readable by owner and admins)."
+    },
+    "/homeCheckIns/{checkInId}": {
+      "schema": { "$ref": "#/entities/HomeCheckIn" },
+      "description": "Owner-only home check-in readings and symptom notes."
+    },
+    "/careMemories/{memoryId}": {
+      "schema": { "$ref": "#/entities/CareMemoryNote" },
+      "description": "Owner-only persistent care preferences and remembered notes."
+    },
+    "/clinicPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/ClinicPolicyNote" },
+      "description": "Non-PHI hospital or global clinic instructions and guardrail phrasing notes."
+    },
+    "/qaCases/{caseId}": {
+      "schema": { "$ref": "#/entities/CustomQaCase" },
+      "description": "Admin-only custom chatbot QA regression test cases."
+    }
+  }
+}

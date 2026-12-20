@@ -1,0 +1,8 @@
+{
+  "name": "Northstar — Post-diagnosis care-navigation companion",
+  "description": "A calm, retrieval-grounded post-diagnosis navigation companion with deterministic safety gating, Firebase persistence, and visit-prep tools. Synthetic data only, not medical advice.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
