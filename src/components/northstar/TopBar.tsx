@@ -1,5 +1,5 @@
 import { type User } from "firebase/auth";
-import { LogIn, LogOut } from "lucide-react";
+import { LogIn, LogOut, UserCog } from "lucide-react";
 import { type AdminTier } from "../../lib/firestore-service";
 import { type NavTab } from "./types";
 
@@ -14,6 +14,7 @@ type TopBarProps = {
   isHospitalStaff: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
+  onOpenAccountPrivacy: () => void;
 };
 
 export function TopBar({
@@ -27,6 +28,7 @@ export function TopBar({
   isHospitalStaff,
   onSignIn,
   onSignOut,
+  onOpenAccountPrivacy,
 }: TopBarProps) {
   const navItems: Array<{ id: NavTab; label: string }> = [
     { id: "companion", label: "Companion" },
@@ -103,11 +105,20 @@ export function TopBar({
           {!authReady ? (
             <span className="text-sm text-muted-foreground whitespace-nowrap">Loading…</span>
           ) : user ? (
-            <div className="flex items-center gap-3">
-              <span className="hidden max-w-48 truncate text-sm text-muted-foreground sm:inline">
-                {user.displayName || user.email}
-                {roleHint ? ` · ${roleHint}` : ""}
-              </span>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onOpenAccountPrivacy}
+                aria-label="Account and data privacy"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-medium text-foreground whitespace-nowrap shrink-0 transition-colors hover:bg-secondary"
+              >
+                <UserCog aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
+                <span className="hidden max-w-44 truncate sm:inline">
+                  {user.displayName || user.email}
+                  {roleHint ? ` · ${roleHint}` : ""}
+                </span>
+                <span className="sm:hidden">Account</span>
+              </button>
               <button
                 type="button"
                 onClick={onSignOut}

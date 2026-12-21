@@ -1,6 +1,7 @@
 # Northstar Firestore Security Specification
 
 ## 1. Data Invariants
+
 1. **Strict Owner & Role Isolation**: Every `Session`, `ChatMessage`, and `VisitQuestion` belongs strictly to `request.auth.uid` with a verified email (`request.auth.token.email_verified == true`).
 2. **Three-Point Triangulated Two-Tier Admin Hierarchy (Primary vs. Secondary)**:
    - **Primary Admin** (`isPrimaryAdmin()`): Strictly anchored to verified email `karlstark651@gmail.com`. Holds complete root authority across all collections, including `/admins/{uid}`, `/users/{uid}`, `/hospitalRecords/{recordId}`, hospital suspension/deletion, and audit/QA/policy deletion. Primary Admin cannot be revoked.
@@ -12,8 +13,10 @@
 6. **Patient Check-ins & Care Memory Isolation**: `/homeCheckIns/{checkInId}` and `/careMemories/{memoryId}` belong strictly to `ownerId == request.auth.uid` on read and write.
 7. **Clinic Policy Scoped Authoring**: `/clinicPolicies/{policyId}` allows non-PHI reads by signed-in users, while creation/edits require `isAnyAdmin()` or an active hospital staff member whose `hospitalId` matches their approved facility; deletion requires `isPrimaryAdmin()` or owning active hospital staff.
 8. **Master Gate, Immutability, & Strict Schema Bounds**: Subcollection `/sessions/{sessionId}/messages/{messageId}` enforces atomic parent verification (`existsAfter`/`getAfter`). All strings have `.size()` limits, arrays are bounded, and `createdAt`/`updatedAt` must equal `request.time`.
+9. **Self-Service Data Erasure & Account Deletion Without Hospital Record Tampering**: Signed-in users can clear their own `sessions` (deleting child `messages` before parent session documents to satisfy ownership checks), `visitQuestions`, `homeCheckIns`, `careMemories`, `safetyEvents`, `hospitalRequests/{uid}`, and `users/{uid}` in chunked batches (`<= 400` writes), while clinic-managed `/hospitalRecords` remain strictly non-deletable by patients and automatically re-match if the patient signs in again later. Account deletion requires fresh Google re-authentication before any Firestore writes, and Primary Admin self-deletion is blocked.
 
 ## 2. Adversarial Payloads (Dirty Dozen + Two-Tier Admin RBAC)
+
 1. **Identity Spoofing on Session**: User `alice` creates `/sessions/s1` with `ownerId: "bob"`. Expected: `PERMISSION_DENIED`.
 2. **Email Spoofing / Unverified Token**: Request with `email_verified: false` (even matching primary admin email) attempts admin/user operations. Expected: `PERMISSION_DENIED`.
 3. **Privilege Escalation on Profile**: Patient `alice` writes `/users/alice` with `role: "admin"` or updates `role` to `"hospital"`. Expected: `PERMISSION_DENIED`.

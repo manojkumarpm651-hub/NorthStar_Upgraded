@@ -1,5 +1,13 @@
 import { getApps, initializeApp } from "firebase/app";
-import { GoogleAuthProvider, getAuth, signInWithPopup, signOut } from "firebase/auth";
+import {
+  GoogleAuthProvider,
+  deleteUser,
+  getAuth,
+  reauthenticateWithPopup,
+  signInWithPopup,
+  signOut,
+  type User,
+} from "firebase/auth";
 import { doc, getDocFromServer, getFirestore } from "firebase/firestore";
 import firebaseConfig from "../../firebase-applet-config.json";
 
@@ -81,4 +89,17 @@ export async function signInWithGoogle() {
 
 export async function signOutUser() {
   return signOut(auth);
+}
+
+export async function reauthenticateWithGoogle(user: User) {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({
+    prompt: "select_account",
+    ...(user.email ? { login_hint: user.email } : {}),
+  });
+  return reauthenticateWithPopup(user, provider);
+}
+
+export async function deleteAuthUser(user: User) {
+  return deleteUser(user);
 }

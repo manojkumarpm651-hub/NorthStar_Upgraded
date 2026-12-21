@@ -14,8 +14,10 @@ import {
   Sparkles,
   Square,
   Volume2,
+  X,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { AccountPrivacyModal } from "../components/northstar/AccountPrivacyModal";
 import { AdminConsoleView } from "../components/northstar/AdminConsoleView";
 import { HospitalPortalView } from "../components/northstar/HospitalPortalView";
 import { KnowledgeLibraryView } from "../components/northstar/KnowledgeLibraryView";
@@ -157,11 +159,15 @@ function NorthstarWorkspace() {
     refreshRoles,
     signIn,
     signOut,
+    clearPersonalData,
+    deleteAccount,
   } = useFirebaseAuth();
   const isSignedIn = Boolean(user && user.emailVerified);
   const isHospitalStaff = Boolean(staffLink && staffLink.status === "active");
 
   const [activeTab, setActiveTab] = useState<NavTab>("companion");
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
   const [simpleLanguage, setSimpleLanguage] = useState(false);
   const [useHospitalContext, setUseHospitalContext] = useState(true);
 
@@ -492,6 +498,32 @@ function NorthstarWorkspace() {
     if (targetSessionId === sessionId) {
       startNewConversation();
     }
+  }
+
+  async function handleClearPersonalData(): Promise<{ deletedCount: number }> {
+    const result = await clearPersonalData();
+    startNewConversation();
+    setLocalQuestions([]);
+    setLocalCheckIns([]);
+    setLocalMemories([]);
+    setPrivacyNotice(
+      "Your personal workspace data was cleared. Your login and clinic-managed hospital records remain intact.",
+    );
+    return result;
+  }
+
+  async function handleDeleteAccount(): Promise<{ deletedCount: number }> {
+    const result = await deleteAccount();
+    setAccountModalOpen(false);
+    startNewConversation();
+    setLocalQuestions([]);
+    setLocalCheckIns([]);
+    setLocalMemories([]);
+    setActiveTab("companion");
+    setPrivacyNotice(
+      "Your Northstar account and personal workspace records were deleted. Clinic-managed hospital records remain untouched.",
+    );
+    return result;
   }
 
   async function handleAddVisitQuestion(text: string, scenarioId: ScenarioId, sourceTitle: string) {
@@ -869,12 +901,32 @@ function NorthstarWorkspace() {
         isHospitalStaff={isHospitalStaff}
         onSignIn={() => void signIn()}
         onSignOut={() => void signOut()}
+        onOpenAccountPrivacy={() => {
+          setPrivacyNotice(null);
+          setAccountModalOpen(true);
+        }}
       />
 
       {authError && (
         <div role="alert" className="mx-auto mt-4 w-full max-w-7xl px-5">
           <div className="rounded-xl border border-danger/40 bg-danger-surface px-4 py-3 text-sm text-danger">
             {authError}
+          </div>
+        </div>
+      )}
+
+      {privacyNotice && (
+        <div role="status" className="mx-auto mt-4 w-full max-w-7xl px-5">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/35 bg-accent px-4 py-3 text-sm text-accent-foreground">
+            <span>{privacyNotice}</span>
+            <button
+              type="button"
+              onClick={() => setPrivacyNotice(null)}
+              aria-label="Dismiss privacy confirmation"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-background/50"
+            >
+              <X aria-hidden="true" className="h-4 w-4" />
+            </button>
           </div>
         </div>
       )}
@@ -1261,6 +1313,23 @@ function NorthstarWorkspace() {
           .
         </p>
       </footer>
+
+      {isSignedIn && user && (
+        <AccountPrivacyModal
+          open={accountModalOpen}
+          user={user}
+          adminTier={adminTier}
+          isHospitalStaff={isHospitalStaff}
+          sessionsCount={sessions.length}
+          visitQuestionsCount={cloudQuestions.length}
+          checkInsCount={cloudCheckIns.length}
+          memoriesCount={cloudMemories.length}
+          hospitalRecordsCount={hospitalRecords.length}
+          onClose={() => setAccountModalOpen(false)}
+          onClearPersonalData={handleClearPersonalData}
+          onDeleteAccount={handleDeleteAccount}
+        />
+      )}
     </div>
   );
 }

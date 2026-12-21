@@ -13,9 +13,11 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type DocumentReference,
   type Timestamp,
 } from "firebase/firestore";
 import { type ScenarioId, type TopicId } from "../data/knowledge-base";
+import { chunkArray } from "./account-privacy";
 import { OperationType, db, handleFirestoreError } from "./firebase";
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = "karlstark651@gmail.com";
@@ -1743,5 +1745,108 @@ export async function deleteCustomQaCase(caseId: string): Promise<void> {
     await deleteDoc(doc(db, "qaCases", caseId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+async function deleteDocRefsInChunks(refs: DocumentReference[]): Promise<number> {
+  if (refs.length === 0) return 0;
+  let total = 0;
+  for (const chunk of chunkArray(refs, 400)) {
+    const batch = writeBatch(db);
+    for (const ref of chunk) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+    total += chunk.length;
+  }
+  return total;
+}
+
+async function deleteOwnedCollectionDocs(collectionName: string, uid: string): Promise<number> {
+  let deleted = 0;
+  while (true) {
+    const snap = await getDocs(
+      query(collection(db, collectionName), where("ownerId", "==", uid), limit(400)),
+    );
+    if (snap.empty) break;
+    deleted += await deleteDocRefsInChunks(snap.docs.map((d) => d.ref));
+    if (snap.size < 400) break;
+  }
+  return deleted;
+}
+
+/**
+ * Deletes a user's personal companion workspace records (sessions, messages,
+ * visitQuestions, homeCheckIns, careMemories, safetyEvents) while keeping
+ * their login profile and all clinic-managed /hospitalRecords untouched.
+ */
+export async function clearUserPersonalData(uid: string): Promise<{ deletedCount: number }> {
+  let deletedCount = 0;
+  try {
+    // Delete session messages before parent sessions (message delete rules check parent session ownership)
+    while (true) {
+      const sessionsSnap = await getDocs(
+        query(collection(db, "sessions"), where("ownerId", "==", uid), limit(100)),
+      );
+      if (sessionsSnap.empty) break;
+
+      const sessionRefs: DocumentReference[] = [];
+      for (const sessionDoc of sessionsSnap.docs) {
+        while (true) {
+          const msgSnap = await getDocs(
+            query(
+              collection(db, `sessions/${sessionDoc.id}/messages`),
+              where("ownerId", "==", uid),
+              limit(400),
+            ),
+          );
+          if (msgSnap.empty) break;
+          deletedCount += await deleteDocRefsInChunks(msgSnap.docs.map((m) => m.ref));
+          if (msgSnap.size < 400) break;
+        }
+        sessionRefs.push(sessionDoc.ref);
+      }
+
+      deletedCount += await deleteDocRefsInChunks(sessionRefs);
+      if (sessionsSnap.size < 100) break;
+    }
+
+    deletedCount += await deleteOwnedCollectionDocs("visitQuestions", uid);
+    deletedCount += await deleteOwnedCollectionDocs("homeCheckIns", uid);
+    deletedCount += await deleteOwnedCollectionDocs("careMemories", uid);
+    deletedCount += await deleteOwnedCollectionDocs("safetyEvents", uid);
+    return { deletedCount };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/personalData`);
+  }
+}
+
+/**
+ * Deletes all user-owned personal data plus onboarding request and /users/{uid}
+ * profile before Firebase Auth account deletion. Never touches /hospitalRecords.
+ */
+export async function deleteUserAccountData(uid: string): Promise<{ deletedCount: number }> {
+  let deletedCount = 0;
+  try {
+    const personal = await clearUserPersonalData(uid);
+    deletedCount += personal.deletedCount;
+
+    const reqRef = doc(db, "hospitalRequests", uid);
+    const reqSnap = await getDoc(reqRef);
+    if (reqSnap.exists()) {
+      await deleteDoc(reqRef);
+      deletedCount += 1;
+    }
+
+    const userRef = doc(db, "users", uid);
+    const userSnap = await getDoc(userRef);
+    if (userSnap.exists()) {
+      await deleteDoc(userRef);
+      deletedCount += 1;
+    }
+
+    return { deletedCount };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
 }

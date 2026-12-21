@@ -8,8 +8,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { auth, signInWithGoogle, signOutUser, testFirestoreConnection } from "./firebase";
 import {
+  auth,
+  deleteAuthUser,
+  reauthenticateWithGoogle,
+  signInWithGoogle,
+  signOutUser,
+  testFirestoreConnection,
+} from "./firebase";
+import {
+  clearUserPersonalData,
+  deleteUserAccountData,
   resolveUserRoles,
   upsertUserProfile,
   type AdminTier,
@@ -30,6 +39,8 @@ type AuthContextValue = {
   refreshRoles: () => Promise<void>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
+  clearPersonalData: () => Promise<{ deletedCount: number }>;
+  deleteAccount: () => Promise<{ deletedCount: number }>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -109,6 +120,40 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function clearPersonalData(): Promise<{ deletedCount: number }> {
+    if (!user || !user.emailVerified) {
+      throw new Error("Please sign in first.");
+    }
+    return clearUserPersonalData(user.uid);
+  }
+
+  async function deleteAccount(): Promise<{ deletedCount: number }> {
+    if (!user || !user.emailVerified) {
+      throw new Error("Please sign in first.");
+    }
+    if (adminTier === "primary") {
+      throw new Error("Primary Admin account cannot be self-deleted from inside the app.");
+    }
+    try {
+      await reauthenticateWithGoogle(user);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("popup-closed-by-user")) {
+        throw new Error(
+          "Google re-authentication was cancelled. Your account and data were not changed.",
+        );
+      }
+      throw new Error(
+        "Could not re-verify your Google account. Your account and data were not changed.",
+      );
+    }
+    const result = await deleteUserAccountData(user.uid);
+    await deleteAuthUser(user);
+    setAdminTier("none");
+    setStaffLink(null);
+    return result;
+  }
+
   const isAdmin = adminTier !== "none";
   const isPrimaryAdmin = adminTier === "primary";
   const isSecondaryAdmin = adminTier === "secondary";
@@ -129,6 +174,8 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
         refreshRoles,
         signIn,
         signOut,
+        clearPersonalData,
+        deleteAccount,
       }}
     >
       {children}
